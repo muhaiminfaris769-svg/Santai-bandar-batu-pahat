@@ -154,14 +154,61 @@ mini.on('load', () => {
   }, 250);
 });
 
-// ===== Muka bumi (bukit dan cerun) daripada data ketinggian sebenar =====
-// Untuk matikan jika bermasalah, buka link dengan ?rata
-const timerBumi = setInterval(() => {
+// ===== Muka bumi: berbukit HANYA di Gunung Banang dan Jalan Minyak Beku =====
+// Semua tempat lain rata. Untuk matikan terus, buka link dengan ?rata
+const BANANG = [102.9405556, 1.8144444], lorongBukit = [];
+function berat(p) {                     // 1 = ikut tinggi sebenar, 0 = rata
+  const lembut = (d, penuh, habis) => Math.max(0, Math.min(1, (habis - d)/(habis - penuh)));
+  let w = lembut(metres(p, BANANG), 1400, 2000);
+  for (const q of lorongBukit) { if (w >= 1) break; w = Math.max(w, lembut(metres(p, q), 120, 280)); }
+  return w;
+}
+async function jubin(z, x, y) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d', {willReadFrequently:true}), n = 2**z, N = 32;
+  const titik = (i, j) => [(x + i/N)/n*360 - 180, Math.atan(Math.sinh(Math.PI*(1 - 2*(y + j/N)/n)))*180/Math.PI];
+  const W = [];
+  let ada = z < 9;
+  if (z >= 9) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const w = berat(titik(i, j)); W.push(w); if (w > 0) ada = true; }
+  g.fillStyle = 'rgb(128,0,0)'; g.fillRect(0, 0, 256, 256);          // tinggi 0 m
+  if (ada && z >= 9) {
+    const res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`);
+    if (res.ok) {
+      g.drawImage(await createImageBitmap(await res.blob(), {colorSpaceConversion:'none'}), 0, 0, 256, 256);
+      const img = g.getImageData(0, 0, 256, 256), d = img.data;
+      for (let py = 0; py < 256; py++) for (let px = 0; px < 256; px++) {
+        const u = px/8, v = py/8, i = u | 0, j = v | 0, a = u - i, b = v - j, k = j*(N+1) + i;
+        const w = (W[k]*(1-a) + W[k+1]*a)*(1-b) + (W[k+N+1]*(1-a) + W[k+N+2]*a)*b;
+        const o = (py*256 + px)*4, h = Math.max(0, d[o]*256 + d[o+1] + d[o+2]/256 - 32768 - 5)*w + 32768;
+        d[o] = h >> 8; d[o+1] = h & 255; d[o+2] = (h % 1)*256;
+      }
+      g.putImageData(img, 0, 0);
+    }
+  }
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  return blob.arrayBuffer();
+}
+async function cariMinyakBeku() {
+  const q = '[out:json][timeout:20];way[highway][name~"Minyak Beku",i](around:9000,1.8494,102.9325);out geom;';
+  try {
+    const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body: new URLSearchParams({data:q})});
+    for (const e of (await r.json()).elements) for (let i = 1; i < e.geometry.length; i++) {
+      const a = [e.geometry[i-1].lon, e.geometry[i-1].lat], b = [e.geometry[i].lon, e.geometry[i].lat];
+      const k = Math.ceil(metres(a, b)/60) || 1;
+      for (let s = 0; s <= k; s++) lorongBukit.push([a[0] + (b[0]-a[0])*s/k, a[1] + (b[1]-a[1])*s/k]);
+    }
+  } catch (e) { console.warn('Jalan Minyak Beku tidak dapat dimuatkan', e); }
+}
+const timerBumi = setInterval(async () => {
   if (!ready) return;
   clearInterval(timerBumi);
   if (new URLSearchParams(location.search).has('rata')) return;
+  await cariMinyakBeku();
+  maplibregl.addProtocol('bumi', async params => {
+    const [z, x, y] = params.url.slice(7).split('/').map(Number);
+    return {data: await jubin(z, x, y)};
+  });
   map.addSource('bumi', {type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:14,
-    tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-    attribution:'Ketinggian: AWS Terrain Tiles'});
+    tiles:['bumi://{z}/{x}/{y}'], attribution:'Ketinggian: AWS Terrain Tiles'});
   map.setTerrain({source:'bumi', exaggeration:1});
 }, 500);
