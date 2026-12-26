@@ -201,7 +201,7 @@ function addRoads() {
   });
   sign('stop', '#d21f26', '#fff', 'STOP', '#fff', true);
   sign('laluan', '#fff', '#d21f26', '▽', '#d21f26', true);
-  sign('park', '#1565c0', '#fff', 'P', '#fff', false);
+  sign('parkir', '#1565c0', '#fff', 'P', '#fff', false);
 
   map.getStyle().layers.filter(l => /one_?way/.test(l.id)).forEach(l => map.removeLayer(l.id));
   map.addSource('osm', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
@@ -306,7 +306,7 @@ function convert(elements) {
     if (t.amenity === 'parking_space') add('LineString', g, {t:'bay'});
     else if (t.amenity === 'parking' && g.length > 3) {
       add('Polygon', [g], {t:'lot'});
-      mark([g.reduce((s,p) => s+p[0], 0)/g.length, g.reduce((s,p) => s+p[1], 0)/g.length], 'park');
+      mark([g.reduce((s,p) => s+p[0], 0)/g.length, g.reduce((s,p) => s+p[1], 0)/g.length], 'parkir');
     }
     if (t.footway === 'crossing') add('LineString', g, {t:'zebra'});
     if (!t.highway) continue;

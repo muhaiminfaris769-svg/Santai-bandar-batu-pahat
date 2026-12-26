@@ -4,6 +4,34 @@ const MERCU = [
   {id:'mpbp', at:[102.92637, 1.85354], len:45, wid:30, nama:'MENARA MPBP', warna:'#c62828'},
   {id:'mall', at:[102.96285, 1.86381], len:110, wid:70, nama:'BATU PAHAT MALL', warna:'#ad1457'}
 ];
+// BP Mall: bucu sebenar daripada pemilik game (lon, lat), bucu D melengkung
+function mallRing() {
+  const F=[102.9616852,1.8643353], A=[102.9626166,1.8643152], Bb=[102.9625908,1.8648781],
+    C=[102.9639282,1.8650262], D=[102.9639892,1.8640367], E=[102.9637854,1.8638333];
+  const G=[F[0], E[1]];   // bucu kiri bawah: ANGGARAN, ganti dengan koordinat sebenar
+  const ke = (a, b, d) => move(a, bearingOf(a, b), d);
+  const p = ke(D, C, 20), q = ke(D, E, 15), lengkung = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i/8;
+    lengkung.push([0,1].map(k => (1-t)*(1-t)*p[k] + 2*(1-t)*t*D[k] + t*t*q[k]));
+  }
+  // Tanda huruf bucu, hanya pada link ?edit (G merah = anggaran)
+  if (new URLSearchParams(location.search).has('edit') && !map.hasImage('bucu-A')) {
+    for (const [n, at] of Object.entries({A, B:Bb, C, D, E, F, G})) {
+      const c = document.createElement('canvas'); c.width = c.height = 48;
+      const g = c.getContext('2d');
+      g.beginPath(); g.arc(24,24,21,0,7); g.fillStyle = n === 'G' ? '#d32f2f' : '#10365c'; g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(n, 24, 25);
+      map.addImage('bucu-' + n, g.getImageData(0,0,48,48), {pixelRatio: 1.5});
+      map.addSource('bucu-' + n, {type:'geojson', data:{type:'Feature', properties:{}, geometry:{type:'Point', coordinates:at}}});
+      map.addLayer({id:'bucu-' + n, type:'symbol', source:'bucu-' + n,
+        layout:{'icon-image':'bucu-' + n, 'icon-allow-overlap':true}});
+    }
+  }
+  return [F, A, Bb, C, ...lengkung, E, G, F];
+}
+let dindingMall = null;
 const hidden = [], made = [], baseFilters = {};
 
 const slab = (ring, base, top, color) =>
@@ -82,6 +110,37 @@ function hideGeneric(key) {
   }
 }
 
+// Sorok bangunan asal peta yang berada dalam tapak mall
+function sorokDalam(ring) {
+  for (const f of map.querySourceFeatures(B.source, {sourceLayer:'building'})) {
+    const g = f.geometry;
+    for (const poly of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) {
+      const key = String(f.properties.id ?? f.id);
+      if (inside(middle(poly[0]), ring) && !hidden.includes(key)) hideGeneric(key);
+    }
+  }
+}
+const hitSebelum = hit;
+hit = p => hitSebelum(p) || (dindingMall !== null && inside(p, dindingMall));
+
+// Bangunan terbesar berhampiran titik (mall boleh terbahagi kepada beberapa keping)
+function tapakBesar(spot) {
+  const luas = r => Math.abs(r.reduce((s,p,i) => {
+    const q = r[(i+1) % r.length];
+    return s + (p[0]-spot[0])*mx*(q[1]-spot[1])*my - (q[0]-spot[0])*mx*(p[1]-spot[1])*my;
+  }, 0)) / 2;
+  const semuaTapak = [];
+  for (const f of map.querySourceFeatures(B.source, {sourceLayer:'building'})) {
+    const g = f.geometry;
+    for (const poly of g.type === 'Polygon' ? [g.coordinates] : g.coordinates)
+      semuaTapak.push({ring:poly[0], key:String(f.properties.id ?? f.id), luas:luas(poly[0])});
+  }
+  const dekat = semuaTapak.filter(t => t.luas > 3000 && (inside(spot, t.ring) || metres(middle(t.ring), spot) < 150))
+    .sort((a,b) => b.luas - a.luas)[0];
+  if (!dekat) return null;
+  return {...dekat, semua: semuaTapak.filter(t => t.key === dekat.key).map(t => t.ring)};
+}
+
 function label(m) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 56;
   const g = c.getContext('2d');
@@ -98,26 +157,38 @@ function label(m) {
 function buildMercu() {
   if (!ready) return;
   for (const m of MERCU) {
-    if (made.includes(m.id) || metres(pos, m.at) > 300) continue;
+    if (made.includes(m.id) || metres(pos, m.at) > 400) continue;
     m.since ??= Date.now();
-    let found = footprint(m.at);
-    if (!found && Date.now() - m.since < 6000) continue;
+    // Mall: guna tapak sebenar pada peta; koordinat manual hanya sandaran
+    let tapak = null;
+    if (m.id === 'mall') {
+      m.since ??= Date.now();
+      tapak = tapakBesar([102.9628, 1.8643]);
+      if (!tapak && Date.now() - m.since < 8000) continue;
+    }
+    const tepat = m.id === 'mall' && !tapak ? mallRing() : null;
+    let found = tapak || (tepat ? null : footprint(m.at));
+    if (!tepat && !found && Date.now() - m.since < 6000) continue;
     refreshCache();
     let dir = 90, ring = found && found.ring;
-    if (ring) {                       // arah ikut dinding paling panjang
+    if (tepat) { ring = dindingMall = tepat; m.at = middle(tepat); sorokDalam(tepat); }
+    if (found) {                      // arah ikut dinding paling panjang
       let longest = 0;
       for (let i = 1; i < ring.length; i++) {
         const d = metres(ring[i-1], ring[i]);
         if (d > longest) { longest = d; dir = bearingOf(ring[i-1], ring[i]); }
       }
       hideGeneric(found.key);
-    } else {                          // tiada data tapak: guna saiz anggaran
+    } else if (!ring) {               // tiada data tapak: guna saiz anggaran
       const a = (f, r) => move(move(m.at, dir, f), dir + 90, r), l = m.len/2, w = m.wid/2;
       ring = [a(l,-w), a(-l,-w), a(-l,w), a(l,w), a(l,-w)];
     }
-    const at = found ? middle(ring) : m.at;
-    extrude('mercu-' + m.id, m.id === 'old' ? oldStreet(ring) : m.id === 'mpbp' ? menara(ring, at, dir) : mall(ring));
+    const at = ring ? middle(ring) : m.at;
+    extrude('mercu-' + m.id, m.id === 'old' ? oldStreet(ring) : m.id === 'mpbp' ? menara(ring, at, dir)
+      : (tapak ? tapak.semua : [ring]).flatMap(mall));
+    if (tapak) { dindingMall = ring; m.at = middle(ring); }
     label(m);
+    for (const n of 'ABCDEFG') if (map.getLayer('bucu-' + n)) map.moveLayer('bucu-' + n);  // huruf di atas bangunan
     made.push(m.id);
   }
 }
