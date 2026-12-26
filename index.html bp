@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Santai di Batu Pahat</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+#map{background:#9fd0f5}
+html,body,#map{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif}
+body{touch-action:none;user-select:none;-webkit-user-select:none}
+.ui{position:fixed;z-index:2;background:#10365ce6;color:#fff;border:2px solid #fff;border-radius:14px;font:700 16px system-ui}
+button.ui{width:72px;height:72px;font-size:28px;bottom:calc(36px + env(safe-area-inset-bottom));touch-action:none}
+button.ui.on{background:#f2b705;color:#10365c}
+#L{left:14px}#R{left:98px}#B{right:98px}#G{right:14px}
+#speed{top:calc(10px + env(safe-area-inset-top));left:10px;padding:8px 14px}
+#go{top:calc(10px + env(safe-area-inset-top));right:10px;padding:8px}
+#msg{top:45%;left:50%;transform:translate(-50%,-50%);padding:12px 18px;white-space:nowrap}
+.ui.cam{right:10px;width:48px;height:48px;font-size:22px;touch-action:none}
+#zin{top:70px}#zout{top:126px}#reset{top:182px}#free{top:238px}
+#free{padding:3px}#free svg{display:block;margin:auto}
+#cock{top:294px}#cock.on{background:#f2b705;color:#10365c}
+#dash{display:none;position:fixed;z-index:1;left:0;right:0;bottom:0;height:24%;pointer-events:none;background:linear-gradient(#3a3d42,#141518 30%);border-radius:45% 45% 0 0/30% 30% 0 0}
+#wheel{position:absolute;left:50%;top:-20px;width:190px;height:190px;margin-left:-95px;transition:transform .15s}
+#free.on{background:#f2b705;color:#10365c}
+#full{top:294px}
+button#L,button#R,button#G,button#B{width:84px;height:84px;border-radius:50%;bottom:calc(18px + env(safe-area-inset-bottom))}
+#L{left:calc(18px + env(safe-area-inset-left))}#R{left:calc(116px + env(safe-area-inset-left))}
+button#G{right:calc(18px + env(safe-area-inset-right));height:120px;border-radius:24px}
+button#B{right:calc(116px + env(safe-area-inset-right))}
+@media (orientation:landscape){
+  .ui.cam{top:calc(10px + env(safe-area-inset-top))}
+  #free{right:10px}#reset{right:66px}#zin{right:122px}#zout{right:178px}#full{right:234px}
+  #go{right:auto;left:130px}
+  #wheel{width:160px;height:160px;margin-left:-80px}
+}
+#start{position:fixed;inset:0;z-index:5;border:0;width:100%;background:#10365c;color:#fff;font:700 26px system-ui}
+#start small{display:block;font-size:16px;margin-top:12px;color:#f2b705}
+#start{background:linear-gradient(#0659a3,#0885f5 55%,#0c468c);display:flex;align-items:flex-end;justify-content:center;padding:0 0 calc(14px + env(safe-area-inset-bottom))}
+#start small{margin:0;font-size:18px;background:#10365ce6;border:2px solid #fff;border-radius:30px;padding:10px 24px}
+</style>
+</head>
+<body>
+<button id="start" >SANTAI DI BATU PAHAT<small>▶ Tekan untuk mula</small></button>
+<div id="map"></div>
+<div id="speed" class="ui">0 km/j</div>
+<select id="go" class="ui">
+  <option value="102.9325,1.8494">Bandar Batu Pahat</option>
+</select>
+<button id="zin" class="ui cam">+</button><button id="zout" class="ui cam">−</button>
+<button id="reset" class="ui cam" aria-label="Kamera belakang kereta">⟲</button>
+<button id="free" class="ui cam" aria-label="Kamera bebas"><svg viewBox="0 0 48 48" width="36" height="36" fill="currentColor">
+<path d="M6 14h9l4-6h10l4 6h9a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V17a3 3 0 0 1 3-3z"/>
+<circle cx="24" cy="27" r="9" fill="#10365c"/><circle cx="24" cy="27" r="5" fill="#8fd3e8"/></svg></button>
+<button id="full" class="ui cam" aria-label="Skrin penuh melintang">⛶</button>
+<div id="dash"><svg id="wheel" viewBox="0 0 100 100" fill="none" stroke="#0b0b0c" stroke-width="9"><circle cx="50" cy="50" r="43"/><path d="M8 50h84M50 50v42" stroke-width="7"/><circle cx="50" cy="50" r="10" fill="#555"/></svg></div>
+<div id="msg" class="ui">Memuatkan peta…</div>
+<button id="L" class="ui">◀</button><button id="R" class="ui">▶</button>
+<button id="B" class="ui">▼</button><button id="G" class="ui">▲</button>
+<script src="game1.js"></script>
+<script src="game2.js"></script>
+</body>
+</html>
