@@ -262,3 +262,87 @@ function buildKuning() {
   made.push('goals');
 }
 setInterval(buildKuning, 1500);
+
+// ===== Dataran Penggaram (dewan di belakang dibiarkan, edit kemudian) =====
+const DATARAN = [102.934802, 1.847616];
+let tugu = null;
+
+// Bendera 4.8 m x 2.8 m dilukis petak demi petak
+function warnaBendera(jenis, x, y) {          // x dari tiang, y dari atas (meter)
+  const bulat = (cx, cy, j) => Math.hypot(x-cx, y-cy) < j;
+  const lambang = (cx, cy) => (bulat(cx, cy, 0.62) && !bulat(cx + 0.26, cy, 0.5)) || bulat(cx + 0.45, cy, 0.24);
+  if (jenis === 'johor') {                    // biru tua, petak merah, bulan bintang putih
+    if (x < 2.25 && y < 1.7) return lambang(1.0, 0.85) ? '#ffffff' : '#d5202a';
+    return '#0b1f6b';
+  }
+  if (lambang(2.3, 1.4)) return '#ffffff';    // Batu Pahat: merah hitam pepenjuru
+  return y/2.8 < x/4.8 ? '#d5202a' : '#111111';
+}
+function bendera(tiang, arah, atas, jenis, out) {
+  const P = 4.8, H = 2.8, lajur = 32, baris = 18;
+  for (let j = 0; j < baris; j++) {
+    let mula = 0, warna = null;
+    for (let i = 0; i <= lajur; i++) {
+      const w = i < lajur ? warnaBendera(jenis, (i+0.5)*P/lajur, (j+0.5)*H/baris) : null;
+      if (w === warna) continue;
+      if (warna) out.push(rect(tiang, arah, -i*P/lajur, -mula*P/lajur, 0.08, atas - (j+1)*H/baris, atas - j*H/baris, warna));
+      mula = i; warna = w;
+    }
+  }
+}
+
+// d = arah depan (menghadap jalan), D = separuh dalam, W = separuh lebar
+function dataran(c, d, D, W) {
+  const out = [], R = (p, f1, f2, w, base, top, col) => out.push(rect(p, d, f1, f2, w, base, top, col));
+  const titik = (f, r) => move(move(c, d, f), d + 90, r);
+  R(c, -D, D, W, 0, 0.1, '#c4695a');                                   // bata merah
+  for (let f = -D + 5; f < D - 3; f += 7) R(c, f, f + 2, W, 0.1, 0.13, '#b5ada3');   // jalur kelabu
+  for (let r = -W + 1, i = 0; r < W; r += 2, i++) {                    // bendul hitam putih
+    R(titik(0, r), D, D + 0.5, 1, 0, 0.35, i % 2 ? '#f4f4f4' : '#222222');
+    if (i % 3 === 0) out.push(shape(titik(D - 2.5, r), 0.45, 8, 0.1, 1, '#77727a'));   // batu bulat
+  }
+  // kolam
+  out.push(shape(c, 14, 8, 0.1, 0.7, '#1f4fa8'), shape(c, 12.5, 8, 0.7, 0.75, '#6ec6e8'),
+    shape(c, 7, 8, 0.75, 2.5, '#b9a07e'), shape(c, 4.5, 8, 2.5, 3.5, '#a58c6c'));
+  for (let i = 0; i < 12; i++) { const w = 2.4 - i*0.14; R(c, -w, w, w, 3.5 + i, 4.5 + i, i % 2 ? '#8d7760' : '#98826a'); }  // tugu
+  out.push(shape(c, 1.3, 8, 15.5, 16.3, '#f2f0ea'), shape(c, 1.7, 8, 16.3, 17.3, '#ffffff'));
+  R(c, -0.4, 0.4, 0.5, 17.3, 19, '#8a8f96');                           // pahat dan bendera merah
+  R(titik(0, -1), -0.3, 0.3, 1.8, 18.6, 20, '#c8262c');
+  R(titik(0, 0.8), -0.3, 0.3, 1.3, 20, 21.3, '#d83a30');
+  R(titik(16, 0), -0.15, 0.15, 2.2, 1, 3, '#1d3557');                  // plak
+  R(titik(16, 0), -0.1, 0.1, 0.2, 0.1, 1, '#666666');
+  for (const [f, r, col] of [[19,-4.5,'#2457b3'], [19,4.5,'#c8262c'], [23,-4.5,'#2457b3'], [23,4.5,'#c8262c']]) {
+    R(titik(f, r), -1.6, 1.6, 3.2, 0.1, 0.5, col);
+    R(titik(f, r), -1.2, 1.2, 2.8, 0.5, 1.3, '#4f7d32');
+  }
+  // kiri: Johor, tengah: Batu Pahat, kanan: Johor
+  for (const [f, r, jenis, t] of [[5, W-6, 'johor', 18], [5, -W+13, 'bp', 20], [-8, -W+5, 'johor', 17]]) {
+    out.push(shape(titik(f, r), 0.18, 6, 0.1, t, '#d9dde2'));
+    bendera(titik(f, r), d + 90, t - 0.1, jenis, out);
+  }
+  return out;
+}
+
+function buildDataran() {
+  if (!ready || made.includes('dataran') || metres(pos, DATARAN) > 400) return;
+  refreshCache();
+  // cari jalan terdekat supaya dataran menghadapnya tanpa menutup jalan
+  let best = 1e9, q = null;
+  for (const s of streets) {
+    if (s.c === 'path' || s.c === 'service') continue;
+    for (let t = 0; t <= 1; t += 0.05) {
+      const p = [s.a[0] + (s.b[0]-s.a[0])*t, s.a[1] + (s.b[1]-s.a[1])*t], d = metres(p, DATARAN);
+      if (d < best) { best = d; q = p; }
+    }
+  }
+  const depan = q ? bearingOf(DATARAN, q) : 0;
+  const c = q && best < 40 ? move(DATARAN, depan + 180, 40 - best) : DATARAN;
+  const D = q ? Math.max(28, Math.min(38, metres(c, q) - 8)) : 32;
+  extrude('mercu-dataran', dataran(c, depan, D, 34));
+  tugu = c;
+  label({id:'dataran', at:c, nama:'DATARAN PENGGARAM'});
+  made.push('dataran');
+}
+setInterval(buildDataran, 1500);
+const hitDataran = hit;
+hit = p => hitDataran(p) || (tugu !== null && metres(p, tugu) < 14);
