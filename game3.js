@@ -1,0 +1,124 @@
+// ===== Tiga bangunan mercu tanda Batu Pahat =====
+const MERCU = [
+  {id:'old', at:[102.95388, 1.86398], len:60, wid:20, nama:'OLD STREET 老街坊', warna:'#374151'},
+  {id:'mpbp', at:[102.92637, 1.85354], len:45, wid:30, nama:'MENARA MPBP', warna:'#c62828'},
+  {id:'mall', at:[102.96285, 1.86381], len:110, wid:70, nama:'BATU PAHAT MALL', warna:'#ad1457'}
+];
+const hidden = [], made = [], baseFilters = {};
+
+const slab = (ring, base, top, color) =>
+  ({type:'Feature', properties:{base, top, color}, geometry:{type:'Polygon', coordinates:[ring]}});
+const middle = r => [r.reduce((s,p) => s+p[0], 0)/r.length, r.reduce((s,p) => s+p[1], 0)/r.length];
+const grow = (ring, d) => {
+  const c = middle(ring);
+  return ring.map(p => move(p, bearingOf(c, p), d));
+};
+// Panggil fn pada setiap jarak "gap" meter di sepanjang dinding
+function along(ring, gap, fn) {
+  let n = 0;
+  for (let i = 1; i < ring.length; i++) {
+    const a = ring[i-1], len = metres(a, ring[i]), dir = bearingOf(a, ring[i]), k = Math.round(len/gap);
+    for (let j = 0; j < k; j++) fn(move(a, dir, (j+0.5)*len/k), dir, n++);
+  }
+}
+
+function oldStreet(ring) {
+  const out = [slab(ring, 0, 4, '#2f3a44'), slab(ring, 4, 12.5, '#f7f6f2')];
+  for (const h of [4, 8, 12]) out.push(slab(grow(ring, 0.9), h, h+0.5, '#ffffff'));
+  along(ring, 4.5, (p, dir) => {
+    out.push(rect(p, dir, -0.35, 0.35, 0.7, 0, 13.6, '#ffffff'));
+    const m = move(p, dir, 2.25);
+    for (const h of [5, 9]) out.push(rect(m, dir, -1.2, 1.2, 0.18, h, h+2.4, '#27313a'),
+      rect(m, dir, -1.9, 1.9, 0.6, h-0.5, h+0.3, '#d9d9d4'));
+  });
+  along(ring, 9, p => out.push(shape(p, 0.9, 8, 13.6, 15, '#3f7d3a')));   // pokok atas bumbung
+  return out;
+}
+function menara(ring, at, dir) {
+  const out = [slab(ring, 0, 15, '#ece9e4')];
+  for (const h of [5, 10]) out.push(slab(grow(ring, 0.3), h, h+0.7, '#4db6ac'));
+  along(ring, 5, (p, d) => out.push(rect(p, d, -1.4, 1.4, 0.15, 6.5, 9, '#3b4650')));
+  const end = move(at, dir, -8);
+  out.push(rect(at, dir, -8, 12, 7, 15, 56, '#eeeeec'), rect(at, dir, -2, 12.2, 7.2, 15, 54, '#9ca3a8'),
+    shape(end, 9, 20, 15, 56, '#f4f4f2'));
+  for (let h = 17; h < 56; h += 3.3) {
+    out.push(shape(end, 9.15, 20, h, h+1.7, '#2f4858'), shape(end, 9.5, 20, h+1.7, h+2.1, '#d32f2f'));
+    for (const f of [2, 6, 10]) out.push(rect(move(at, dir, f), dir, -0.6, 0.6, 7.35, h, h+1.3, '#2b333b'));
+  }
+  out.push(shape(end, 10, 20, 56, 57.5, '#e53935'), rect(at, dir, -8, 12.5, 7.6, 56, 57.5, '#e53935'));
+  return out;
+}
+function mall(ring) {
+  const out = [slab(ring, 0, 5, '#33373d'), slab(ring, 5, 22, '#eef0f2'),
+    slab(grow(ring, 0.5), 22, 23, '#4b5058')];
+  along(ring, 4, (p, dir, n) => {
+    const tone = ['#c3c8ce','#eef0f2','#9aa0a8','#eef0f2','#d7dade'][n % 5];
+    out.push(rect(p, dir, -1.2, 1.2, 0.2, 7 + n%3*2, 20 - n%4, tone));
+    out.push(rect(p, dir, -1.5, 1.5, 0.3, 1, 3.8, '#7fb8d0'));
+    if (n % 6 === 0) out.push(rect(p, dir, -1.6, 1.6, 0.35, 12, 15, '#b0185a'));
+  });
+  return out;
+}
+
+// Cari tapak bangunan sebenar di lokasi itu
+function footprint(spot) {
+  let best = null, score = 60;
+  for (const f of map.querySourceFeatures(B.source, {sourceLayer:'building'})) {
+    const g = f.geometry;
+    for (const poly of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) {
+      const ring = poly[0], c = middle(ring), d = inside(spot, ring) ? 0 : metres(c, spot);
+      const big = Math.max(...ring.map(p => metres(p, c))) > 12;
+      if (big && d < score) { score = d; best = {ring, key: String(f.properties.id ?? f.id)}; }
+    }
+  }
+  return best;
+}
+function hideGeneric(key) {
+  hidden.push(key);
+  const k = ['coalesce', ['get','id'], ['to-string', ['id']]];
+  for (const l of ['dinding','pintu','bumbung']) {
+    baseFilters[l] ??= map.getFilter(l);
+    map.setFilter(l, ['all', baseFilters[l], ['!', ['in', k, ['literal', hidden]]]]);
+  }
+}
+
+function label(m) {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 56;
+  const g = c.getContext('2d');
+  g.fillStyle = m.warna; g.fillRect(0,0,320,56);
+  g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(2,2,316,52);
+  g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(m.nama, 160, 29);
+  map.addImage('nama-' + m.id, g.getImageData(0,0,320,56), {pixelRatio: 2});
+  map.addSource('nama-' + m.id, {type:'geojson', data:{type:'Feature', properties:{}, geometry:{type:'Point', coordinates:m.at}}});
+  map.addLayer({id:'nama-' + m.id, type:'symbol', source:'nama-' + m.id, minzoom:14,
+    layout:{'icon-image':'nama-' + m.id, 'icon-offset':[0,-70], 'icon-allow-overlap':true}});
+}
+
+function buildMercu() {
+  if (!ready) return;
+  for (const m of MERCU) {
+    if (made.includes(m.id) || metres(pos, m.at) > 300) continue;
+    m.since ??= Date.now();
+    let found = footprint(m.at);
+    if (!found && Date.now() - m.since < 6000) continue;
+    refreshCache();
+    let dir = 90, ring = found && found.ring;
+    if (ring) {                       // arah ikut dinding paling panjang
+      let longest = 0;
+      for (let i = 1; i < ring.length; i++) {
+        const d = metres(ring[i-1], ring[i]);
+        if (d > longest) { longest = d; dir = bearingOf(ring[i-1], ring[i]); }
+      }
+      hideGeneric(found.key);
+    } else {                          // tiada data tapak: guna saiz anggaran
+      const a = (f, r) => move(move(m.at, dir, f), dir + 90, r), l = m.len/2, w = m.wid/2;
+      ring = [a(l,-w), a(-l,-w), a(-l,w), a(l,w), a(l,-w)];
+    }
+    const at = found ? middle(ring) : m.at;
+    extrude('mercu-' + m.id, m.id === 'old' ? oldStreet(ring) : m.id === 'mpbp' ? menara(ring, at, dir) : mall(ring));
+    label(m);
+    made.push(m.id);
+  }
+}
+setInterval(buildMercu, 1000);
