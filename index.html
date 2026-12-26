@@ -53,6 +53,17 @@ button#B{right:calc(116px + env(safe-area-inset-right))}
 #start small{display:block;font-size:16px;margin-top:12px;color:#f2b705}
 #start{background:linear-gradient(#0659a3,#0885f5 55%,#0c468c);display:flex;align-items:flex-end;justify-content:center;padding:0 0 calc(14px + env(safe-area-inset-bottom))}
 #start small{margin:0;font-size:18px;background:#10365ce6;border:2px solid #fff;border-radius:30px;padding:10px 24px}
+#speed,#go{font-size:13px}#speed{padding:5px 10px}#go{padding:5px;left:110px}
+.ui.cam{width:38px;height:38px;font-size:17px}#free svg{width:26px;height:26px}
+#zin{top:56px}#zout{top:100px}#reset{top:144px}#free{top:188px}#full{top:232px}
+button#L,button#R,button#G,button#B{width:58px;height:58px;font-size:20px;bottom:calc(14px + env(safe-area-inset-bottom))}
+#R{left:calc(86px + env(safe-area-inset-left))}button#B{right:calc(86px + env(safe-area-inset-right))}
+button#G{height:84px;border-radius:18px}
+@media (orientation:landscape){
+  #free,#reset,#zin,#zout,#full{top:calc(8px + env(safe-area-inset-top))}
+  #free{right:10px}#reset{right:54px}#zin{right:98px}#zout{right:142px}#full{right:186px}
+  #go{left:100px}#wheel{width:130px;height:130px;margin-left:-65px}
+}
 </style>
 </head>
 <body>

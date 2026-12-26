@@ -242,6 +242,11 @@ function addRoads() {
   line('tepi', 'osm', is('side'), {'line-color':'#4a5f7a', 'line-width': m(2.2), 'line-offset': off});
   line('tepi-petak', 'osm', is('side'), {'line-color':'#fff', 'line-width': m(2.2), 'line-offset': off,
     'line-dasharray':[0.06, 2.3]});
+  line('jalur', 'osm', is('lanes'), {'line-pattern':'asfalt', 'line-width': m(['get','w'])});
+  line('jalur-putus', 'osm', is('dash'), {'line-color':'#fff', 'line-width': m(0.15),
+    'line-offset': m(['get','off']), 'line-dasharray':[20,30]});
+  line('jalur-padu', 'osm', is('solid'), {'line-color':['get','color'], 'line-width': m(0.18),
+    'line-offset': m(['get','off'])});
   line('zebra', 'osm', is('zebra'), {'line-color':'#fff', 'line-width': m(3.5), 'line-dasharray':[0.15, 0.15]});
 
   map.addLayer({id:'arah', type:'symbol', source:'openmaptiles', 'source-layer':'transportation', minzoom:16,
@@ -266,6 +271,7 @@ async function loadOSM() {
     way[amenity=parking_space]${a};
     way[footway=crossing]${a};
     way[highway][maxspeed]${a};
+    way[highway][lanes]${a};
     way[highway][~"^parking:"~"lane|street_side|on_kerb|parallel|diagonal|perpendicular"]${a};
     node[highway~"^(traffic_signals|stop|give_way)$"]${a};
   );out geom;`;
@@ -283,6 +289,7 @@ async function loadOSM() {
 
 function convert(elements) {
   const out = [];
+  lights = [];
   const add = (type, coordinates, properties) =>
     out.push({type:'Feature', properties, geometry:{type, coordinates}});
   const mark = (p, name) => add('Point', p, {t:'sign', icon:name});
@@ -290,7 +297,8 @@ function convert(elements) {
   for (const e of elements) {
     const t = e.tags || {};
     if (e.type === 'node') {
-      mark([e.lon, e.lat], {traffic_signals:'lampu', stop:'stop', give_way:'laluan'}[t.highway]);
+      if (t.highway === 'traffic_signals') lights.push([e.lon, e.lat]);
+      else mark([e.lon, e.lat], {stop:'stop', give_way:'laluan'}[t.highway]);
       continue;
     }
     if (!e.geometry) continue;
@@ -302,6 +310,7 @@ function convert(elements) {
     }
     if (t.footway === 'crossing') add('LineString', g, {t:'zebra'});
     if (!t.highway) continue;
+    if (+t.lanes >= 2) addLanes(add, g, t);
     const speed = parseInt(t.maxspeed, 10);
     if (speed) {
       if (!map.hasImage('had'+speed)) sign('had'+speed, '#fff', '#d21f26', String(speed), '#111', true);

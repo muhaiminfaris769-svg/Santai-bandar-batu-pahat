@@ -57,8 +57,8 @@ const extrude = (id, features) => {
 // NPC berjalan di kaki lima dan laluan pejalan kaki sebenar
 function updatePeople(dt) {
   refreshCache();
-  people = people.filter(n => metres(n.p, pos) < 140);
-  for (let tries = 0; people.length < 35 && tries < 10 && streets.length; tries++) {
+  people = people.filter(n => metres(n.p, pos) < 140 && diBandar(n.p));
+  for (let tries = 0; diBandar(pos) && people.length < 60 && tries < 20 && streets.length; tries++) {
     const s = streets[Math.random()*streets.length | 0];
     if (s.c === 'motorway' || s.c === 'trunk') continue;
     const dir = Math.atan2((s.b[0]-s.a[0])*mx, (s.b[1]-s.a[1])*my) * 180 / Math.PI;
@@ -67,7 +67,7 @@ function updatePeople(dt) {
     const start = move(s.a, dir + 90, Math.random() < 0.5 ? side : -side);
     const n = {start, dir, len, at, step: 1.2, p: move(start, dir, at),
       shirt: ['#e53935','#1e88e5','#43a047','#fdd835','#8e24aa','#ffffff'][Math.random()*6 | 0]};
-    if (metres(n.p, pos) < 140) people.push(n);
+    if (metres(n.p, pos) < 140 && diBandar(n.p)) people.push(n);
   }
   const out = [];
   for (const n of people) {
@@ -79,6 +79,7 @@ function updatePeople(dt) {
              shape(n.p, 0.2, 8, 1.5, 1.8, '#c68642'));
   }
   updateTraffic(dt, out);
+  drawLights();
   map.getSource('npc').setData({type:'FeatureCollection', features: out});
 }
 
@@ -247,8 +248,8 @@ function drive(c, a, b, o) {
 }
 function updateTraffic(dt, out) {
   const roads2 = streets.filter(s => s.c !== 'path' && s.c !== 'service');
-  traffic = traffic.filter(c => metres(c.p, pos) < 170);
-  for (let tries = 0; traffic.length < 8 && tries < 8 && roads2.length; tries++) {
+  traffic = traffic.filter(c => metres(c.p, pos) < 170 && diBandar(c.p));
+  for (let tries = 0; diBandar(pos) && traffic.length < 8 && tries < 8 && roads2.length; tries++) {
     const s = roads2[Math.random()*roads2.length | 0], c = {speed: 6 + Math.random()*5,
       color: ['#1e5aa8','#f4f4f4','#222831','#f2b705','#2e8b57','#8e8e93'][Math.random()*6 | 0]};
     drive(c, s.a, s.b, s.o || (Math.random() < 0.5 ? 1 : -1));
@@ -258,7 +259,7 @@ function updateTraffic(dt, out) {
   }
   for (const c of traffic) {
     const ahead = q => { const x = metres(c.p, q); return x < 7 && Math.cos((bearingOf(c.p, q) - c.dir)*Math.PI/180) > 0.85; };
-    if (!(ahead(pos) || people.some(n => ahead(n.p)) || traffic.some(t => t !== c && t.p && ahead(t.p)))) c.at += c.speed*dt;
+    if (!(redAhead(c) || ahead(pos) || people.some(n => ahead(n.p)) || traffic.some(t => t !== c && t.p && ahead(t.p)))) c.at += c.speed*dt;
     if (c.at > c.len) {                      // sambung ke jalan seterusnya
       const next = [];
       for (const s of roads2) {
@@ -272,4 +273,51 @@ function updateTraffic(dt, out) {
     c.p = move(move(c.a, c.dir, c.at), c.dir - 90, c.o ? 0 : 1.8);
     out.push(rect(c.p, c.dir, -2.2, 2.2, 0.9, 0.3, 1.0, c.color), rect(c.p, c.dir, -1.3, 0.8, 0.8, 1.0, 1.6, '#17263a'));
   }
+}
+
+// ===== Bandar, lorong dan lampu isyarat =====
+const BANDAR = [102.9325, 1.8494], JEJARI = 1200;   // NPC hanya dalam 1.2 km
+function diBandar(p) { return metres(p, BANDAR) < JEJARI; }
+
+// Bilangan lorong ikut tag "lanes" OpenStreetMap (3.5 m selorong)
+function addLanes(add, g, t) {
+  const n = Math.min(+t.lanes, 8), w = n*3.5, one = t.oneway === 'yes' || t.junction === 'roundabout';
+  const mid = one ? 0 : +t['lanes:forward'] || Math.ceil(n/2);
+  add('LineString', g, {t:'lanes', w});
+  for (let i = 1; i < n; i++)
+    add('LineString', g, {t: i === mid ? 'solid' : 'dash', off: i*3.5 - w/2, color:'#fff'});
+  for (const s of [-1,1]) add('LineString', g, {t:'solid', off: s*(w/2 - 0.3), color:'#f5c518'});
+}
+
+let lights = [], lightTime = 0;
+// Kitaran 24 saat: utara-selatan dan timur-barat bergilir
+function lightColor(deg) {
+  let t = (Date.now()/1000) % 24;
+  if (Math.abs(Math.cos(deg*Math.PI/180)) < 0.707) t = (t + 12) % 24;
+  return t < 10 ? '#22c55e' : t < 12 ? '#facc15' : '#ef4444';
+}
+function redAhead(c) {
+  return lightColor(c.dir) !== '#22c55e' && lights.some(p => {
+    const d = metres(c.p, p);
+    return d > 6 && d < 14 && Math.cos((bearingOf(c.p, p) - c.dir)*Math.PI/180) > 0.8;
+  });
+}
+function drawLights() {
+  if (Date.now() - lightTime < 500) return;
+  lightTime = Date.now();
+  if (!map.getSource('lampu')) extrude('lampu', []);
+  const out = [];
+  for (const p of lights) {
+    if (metres(p, pos) > 250) continue;
+    let s = null, best = 20;
+    for (const x of streets) if (x.c !== 'path') { const d = segDist(p, x); if (d < best) { best = d; s = x; } }
+    const dir = s ? bearingOf(s.a, s.b) : 0;
+    for (const side of [-1,1]) {
+      const at = move(p, dir + 90, side*7);
+      out.push(rect(at, dir, -0.15, 0.15, 0.15, 0, 3.8, '#4b5563'),
+        rect(at, dir, -0.35, 0.35, 0.35, 3.8, 5.3, '#111827'),
+        rect(at, dir, -0.42, 0.42, 0.25, 4.2, 4.9, lightColor(dir)));
+    }
+  }
+  map.getSource('lampu').setData({type:'FeatureCollection', features: out});
 }
