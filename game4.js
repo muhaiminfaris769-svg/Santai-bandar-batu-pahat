@@ -172,6 +172,7 @@ async function jubin(z, x, y) {
   if (z >= 9) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const w = berat(titik(i, j)); W.push(w); if (w > 0) ada = true; }
   g.fillStyle = 'rgb(128,0,0)'; g.fillRect(0, 0, 256, 256);          // tinggi 0 m
   if (ada && z >= 9) {
+    try {
     const res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`);
     if (res.ok) {
       g.drawImage(await createImageBitmap(await res.blob(), {colorSpaceConversion:'none'}), 0, 0, 256, 256);
@@ -184,6 +185,7 @@ async function jubin(z, x, y) {
       }
       g.putImageData(img, 0, 0);
     }
+    } catch (e) { console.warn('jubin ketinggian gagal, guna rata', e); }
   }
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   return blob.arrayBuffer();
