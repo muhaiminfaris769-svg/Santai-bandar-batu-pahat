@@ -1,0 +1,123 @@
+// ===== Mod Edit =====
+let edits = [], editing = false, road = null, started = 0, drawn = 0, loaded = false;
+const KUNCI = 'editan-batupahat';
+const BOLEH = new URLSearchParams(location.search).has('edit');   // link khas pemilik
+
+document.body.insertAdjacentHTML('beforeend', `
+<button id="edit" class="ui" style="left:10px;top:52px;width:38px;height:38px;font-size:18px">✏️</button>
+<div id="panel" class="ui" hidden style="left:8px;right:8px;bottom:8px;padding:8px;display:flex;flex-wrap:wrap;gap:6px">
+<select id="tool"><option value="b">Bangunan</option><option value="tree">Pokok</option><option value="lamp">Lampu isyarat</option>
+<option value="npc">NPC orang</option><option value="car">Kenderaan</option><option value="road">Jalan</option>
+<option value="m">Misi (A kemudian B)</option><option value="del">Padam</option></select>
+<select id="tinggi"><option value="7">2 tingkat</option><option value="11">3 tingkat</option><option value="18">5 tingkat</option><option value="40">Menara</option></select>
+<select id="warna"><option value="#f4f4f2">Putih</option><option value="#f1dfb5">Krim</option><option value="#c9735a">Bata</option><option value="#5e93bf">Biru</option><option value="#a9d08e">Hijau</option><option value="#f7d154">Kuning</option></select>
+<button id="undo">↶ Buat asal</button><button id="eksport">⬇ Eksport</button></div>`);
+$('panel').style.display = 'none';
+if (!BOLEH) $('edit').style.display = 'none';
+
+function simpan() {
+  try { localStorage.setItem(KUNCI, JSON.stringify(edits)); } catch (e) { papar('Gagal simpan'); }
+  drawn = 0;
+}
+async function muat() {
+  try {
+    const s = BOLEH && localStorage.getItem(KUNCI);
+    if (s) edits = JSON.parse(s);
+    else { const r = await fetch('edit.json', {cache:'no-store'}); if (r.ok) edits = await r.json(); }
+  } catch (e) { console.warn(e); }
+}
+function papar(t) {
+  $('msg').textContent = t; $('msg').hidden = false;
+  clearTimeout(papar.t); papar.t = setTimeout(() => $('msg').hidden = true, 2500);
+}
+
+function shapes(e) {
+  const p = e.p, d = e.d || 0;
+  if (e.t === 'b') return [rect(p, d, -5, 5, 5, 0, +e.h, e.c), rect(p, d, -5.3, 5.3, 5.3, +e.h, +e.h + 0.7, '#8b3f2f'),
+    ...[...Array(Math.floor(e.h/3.5))].map((_, i) => rect(p, d, -4, 4, 5.1, i*3.5+1.2, i*3.5+2.8, '#2f4858'))];
+  if (e.t === 'tree') return [shape(p, 0.3, 6, 0, 2.5, '#6d4c33'), shape(p, 2, 8, 2.5, 5.5, '#2e7d32')];
+  if (e.t === 'lamp') return [shape(p, 0.2, 4, 0, 3.8, '#4b5563'), shape(p, 0.5, 4, 3.8, 5.3, '#111827'),
+    shape(p, 0.6, 4, 4.2, 4.9, lightColor(d))];
+  if (e.t === 'npc') return [shape(p, 0.22, 4, 0, 0.85, '#263238'), shape(p, 0.35, 4, 0.85, 1.5, '#1e88e5'), shape(p, 0.2, 8, 1.5, 1.8, '#c68642')];
+  if (e.t === 'car') return [rect(p, d, -2.2, 2.2, 0.9, 0.3, 1, e.c), rect(p, d, -1.3, 0.8, 0.8, 1, 1.6, '#17263a')];
+  if (e.t === 'm') return [shape(p, 1, 12, 0, 12, '#22c55e'), ...(e.q ? [shape(e.q, 1, 12, 0, 12, '#ef4444')] : [])];
+  return [];
+}
+function lukis() {
+  drawn = Date.now();
+  map.getSource('edit').setData({type:'FeatureCollection', features: edits.flatMap(shapes)});
+  map.getSource('editjalan').setData({type:'FeatureCollection', features: edits.filter(e => e.t === 'road' && e.pts.length > 1)
+    .map(e => ({type:'Feature', properties:{}, geometry:{type:'LineString', coordinates:e.pts}}))});
+}
+
+function letak(p) {
+  const t = $('tool').value, mission = edits.find(e => e.t === 'm');
+  if (t === 'del') {
+    const i = edits.findIndex(e => (e.pts || [e.p, e.q].filter(Boolean)).some(x => metres(x, p) < 8));
+    if (i < 0) return papar('Tiada editan di situ');
+    edits.splice(i, 1); road = null;
+  } else if (t === 'road') {
+    if (!road) { road = {t:'road', pts:[]}; edits.push(road); papar('Ketik titik seterusnya'); }
+    road.pts.push(p);
+  } else if (t === 'm') {
+    if (mission && !mission.q) { mission.q = p; papar('Misi siap'); }
+    else { edits = edits.filter(e => e.t !== 'm'); edits.push({t:'m', p}); papar('Sekarang ketik titik B'); }
+    started = 0;
+  } else edits.push({t, p, d: map.getBearing(), h: $('tinggi').value, c: $('warna').value});
+  simpan();
+}
+
+let tap = null;
+area.addEventListener('pointerdown', e => tap = fingers.size === 1 ? {x:e.clientX, y:e.clientY, t:Date.now()} : null);
+area.addEventListener('pointerup', e => {
+  if (editing && tap && Date.now() - tap.t < 400 && Math.hypot(e.clientX-tap.x, e.clientY-tap.y) < 10)
+    letak(map.unproject([e.clientX, e.clientY]).toArray());
+  tap = null;
+});
+$('edit').onclick = () => {
+  if (!loaded) return;
+  editing = !editing; road = null;
+  setCockpit(false); setFree(editing);
+  if (editing) map.jumpTo({zoom: 18, pitch: 50});
+  $('panel').style.display = editing ? 'flex' : 'none';
+  for (const id of ['free','reset']) $(id).hidden = editing;
+  if (editing) papar('Ketik peta untuk letak. Seret untuk alih.');
+};
+$('tool').onchange = () => road = null;
+$('undo').onclick = () => {
+  if (road && road.pts.length > 1) road.pts.pop(); else { edits.pop(); road = null; }
+  simpan();
+};
+$('eksport').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(edits)], {type:'application/json'}));
+  a.download = 'edit.json'; a.click();
+};
+
+// Bangunan dan kereta yang diletak juga menghalang kereta pemain
+const hitAsal = hit, blockedAsal = blocked;
+hit = p => hitAsal(p) || edits.some(e => e.t === 'b' && metres(p, e.p) < 5.5);
+blocked = dir => blockedAsal(dir) || edits.some(e => {
+  if (e.t !== 'car' && e.t !== 'npc') return false;
+  const [f, r] = relative(e.p);
+  return dir*f > 0 && dir*f < 4.5 && Math.abs(r) < 1.8;
+});
+
+async function tick() {
+  if (!ready) return;
+  if (!loaded) {
+    loaded = true; await muat();
+    map.addSource('editjalan', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+    map.addLayer({id:'editjalan', type:'line', source:'editjalan', layout:{'line-cap':'round', 'line-join':'round'},
+      paint:{'line-pattern':'asfalt', 'line-width': m(7)}}, 'dinding');
+    extrude('edit', []);
+  }
+  if (!map.getSource('edit')) return;
+  if (Date.now() - drawn > 1000) lukis();
+  const g = edits.find(e => e.t === 'm' && e.q);
+  if (g && !editing) {
+    if (!started && metres(pos, g.p) < 6) { started = Date.now(); papar('Misi bermula! Pergi ke tiang merah'); }
+    else if (started && metres(pos, g.q) < 6) { papar(`Misi selesai! ${Math.round((Date.now()-started)/1000)} saat`); started = 0; }
+  }
+}
+setInterval(tick, 300);
