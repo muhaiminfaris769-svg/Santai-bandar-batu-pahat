@@ -16,7 +16,7 @@ function lapor(t) {
   if (d.childElementCount < 5) { const p = document.createElement('div'); p.textContent = t; d.appendChild(p); }
 }
 addEventListener('error', e => lapor(e.message || 'Gagal muat: ' + (e.target.src || e.target.href)), true);
-setTimeout(() => { const m = document.getElementById('msg'); if (m && !m.hidden) lapor('Peta belum dimuat selepas 20 saat. Semak internet.'); }, 20000);
+setTimeout(() => { const m = document.getElementById('msg'); if (m && !m.hidden) lapor('Peta belum dimuat selepas 60 saat. Semak internet.'); }, 60000);
 </script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -75,6 +75,7 @@ button#G{height:84px;border-radius:18px}
   <option value="102.9348,1.8471">Dataran Penggaram</option>
   <option value="102.9406,1.8190">Gunung Banang</option>
   <option value="102.95388,1.8636">Old Street</option>
+  <option value="102.9553,1.8632">SK Bukit Soga</option>
   <option value="102.92637,1.8531">Menara MPBP</option>
   <option value="102.96285,1.8632">Batu Pahat Mall</option>
 </select>
@@ -89,10 +90,11 @@ button#G{height:84px;border-radius:18px}
 <button id="L" class="ui">◀</button><button id="R" class="ui">▶</button>
 <button id="B" class="ui">▼</button><button id="G" class="ui">▲</button>
 <script src="https://cdn.jsdelivr.net/npm/pmtiles@4.3.2/dist/pmtiles.js"></script>
-<script src="game1.js?v=18"></script>
-<script src="game2.js?v=18"></script>
-<script src="game3.js?v=18"></script>
-<script src="game4.js?v=18"></script>
-<script src="game5.js?v=18"></script>
+<script src="game1.js?v=19"></script>
+<script src="game2.js?v=19"></script>
+<script src="game3.js?v=19"></script>
+<script src="game4.js?v=19"></script>
+<script src="game5.js?v=19"></script>
+<script src="game6.js?v=19"></script>
 </body>
 </html>

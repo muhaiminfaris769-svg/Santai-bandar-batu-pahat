@@ -62,7 +62,9 @@ function spawn() {
   setCockpit(false); setFree(false); cam.yaw = 0;
   $('msg').hidden = false;
   map.jumpTo({center: pos, padding: {top: 0}});
-  map.once('idle', () => { snapToRoad(); draw(); ready = true; $('msg').hidden = true; });
+  let siap = false;
+  const mulaMain = () => { if (siap) return; siap = true; snapToRoad(); draw(); ready = true; $('msg').hidden = true; };
+  map.once('idle', mulaMain); setTimeout(mulaMain, 9000);   // jangan tunggu peta jauh siap dimuat
   map.triggerRepaint();
 }
 
