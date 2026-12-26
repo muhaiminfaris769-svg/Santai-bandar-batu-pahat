@@ -153,3 +153,15 @@ mini.on('load', () => {
     }
   }, 250);
 });
+
+// ===== Muka bumi (bukit dan cerun) daripada data ketinggian sebenar =====
+// Untuk matikan jika bermasalah, buka link dengan ?rata
+const timerBumi = setInterval(() => {
+  if (!ready) return;
+  clearInterval(timerBumi);
+  if (new URLSearchParams(location.search).has('rata')) return;
+  map.addSource('bumi', {type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:14,
+    tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+    attribution:'Ketinggian: AWS Terrain Tiles'});
+  map.setTerrain({source:'bumi', exaggeration:1});
+}, 500);
