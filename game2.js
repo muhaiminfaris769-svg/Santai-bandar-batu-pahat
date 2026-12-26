@@ -8,9 +8,10 @@ const move = (p, deg, d) => [p[0] + d*Math.sin(deg*Math.PI/180)/mx, p[1] + d*Mat
 function refreshCache() {
   if (cacheAt && metres(pos, cacheAt) < 40 && Date.now() - cacheTime < 3000) return;
   cacheAt = pos; cacheTime = Date.now(); solids = []; streets = [];
-  const src = l => map.querySourceFeatures('openmaptiles', {sourceLayer: l});
+  const src = l => l === 'building' ? map.querySourceFeatures(B.source, {sourceLayer: 'building'})
+    : map.querySourceFeatures('openmaptiles', {sourceLayer: l});
   for (const f of src('building')) {
-    if (f.properties.render_min_height > 0) continue;
+    if ((f.properties.min_height || f.properties.render_min_height) > 0) continue;
     const g = f.geometry;
     for (const poly of g.type === 'Polygon' ? [g.coordinates] : g.coordinates)
       if (poly[0].some(p => metres(p, pos) < 200)) solids.push(poly);
@@ -20,7 +21,7 @@ function refreshCache() {
     if (!['motorway','trunk','primary','secondary','tertiary','minor','service','path'].includes(c) || f.properties.brunnel === 'tunnel') continue;
     for (const l of g.type === 'LineString' ? [g.coordinates] : g.coordinates)
       for (let i = 1; i < l.length; i++)
-        if (metres(l[i], pos) < 150) streets.push({a: l[i-1], b: l[i], c});
+        if (metres(l[i], pos) < 150) streets.push({a: l[i-1], b: l[i], c, o: f.properties.oneway});
   }
 }
 function segDist(p, s) {
@@ -72,10 +73,12 @@ function updatePeople(dt) {
   for (const n of people) {
     n.at += n.step * dt;
     if (n.at < 0 || n.at > n.len) { n.step *= -1; n.at = Math.max(0, Math.min(n.len, n.at)); }
-    n.p = move(n.start, n.dir, n.at);
+    const q = move(n.start, n.dir, n.at);
+    if (metres(q, pos) > 2.5) n.p = q; else n.at -= n.step * dt;
     out.push(shape(n.p, 0.22, 4, 0, 0.85, '#263238'), shape(n.p, 0.35, 4, 0.85, 1.5, n.shirt),
              shape(n.p, 0.2, 8, 1.5, 1.8, '#c68642'));
   }
+  updateTraffic(dt, out);
   map.getSource('npc').setData({type:'FeatureCollection', features: out});
 }
 
@@ -97,7 +100,7 @@ function cockpitView() {
 
 function loop(t) {
   const dt = Math.min((t - last) / 1000, 0.05); last = t;
-  if (ready && t - npcTime > 100) { updatePeople(Math.min((t - npcTime)/1000, 0.2)); npcTime = t; }
+  if (ready && t - npcTime > 66) { updatePeople(Math.min((t - npcTime)/1000, 0.2)); npcTime = t; }
   if (ready && !free) {
     if (key.G) v += 9 * dt;                       // minyak
     if (key.B) v -= (v > 0 ? 20 : 5) * dt;        // brek / undur
@@ -109,7 +112,7 @@ function loop(t) {
     if (Math.abs(v) > 0.1) {
       const d = v * dt, nose = v > 0 ? 2.4 : -2.4;
       if (hit(offset(nose + d, 0)) && !hit(offset(nose, 0))) v = -v * 0.25;  // langgar
-      else if (people.some(n => metres(n.p, offset(nose + d, 0)) < 1.3)) v = 0;  // berhenti untuk pejalan kaki
+      else if (blocked(Math.sign(v))) v = 0;  // berhenti untuk pejalan kaki
       else pos = offset(d, 0);
     }
     draw();
@@ -195,13 +198,14 @@ const keys = {ArrowLeft:'L', ArrowRight:'R', ArrowUp:'G', ArrowDown:'B'};
 onkeydown = e => { if (keys[e.key]) { key[keys[e.key]] = true; e.preventDefault(); } };
 onkeyup = e => { if (keys[e.key]) key[keys[e.key]] = false; };
 $('go').onchange = e => { pos = e.target.value.split(',').map(Number); spawn(); e.target.blur(); };
-map.on('load', () => {
+map.on('load', async () => {
+  await cariBangunan();
   addBuildings();
   roads = map.getStyle().layers.filter(l => l.type === 'line' && l['source-layer'] === 'transportation'
     && !/tunnel|rail|path|pedestrian/.test(l.id)).map(l => l.id);
   addRoads();
-  map.addLayer({id:'hit', type:'fill', source:'openmaptiles', 'source-layer':'building',
-    filter: ['==', ['coalesce', ['get','render_min_height'], 0], 0],
+  map.addLayer({id:'hit', type:'fill', ...B,
+    filter: ['<=', ['to-number', ['coalesce', ['get','min_height'], ['get','render_min_height'], 0]], 0],
     paint:{'fill-opacity': 0.01}});
   map.addSource('car', {type:'geojson', data: car()});
   map.addLayer({id:'car', type:'fill-extrusion', source:'car', paint:{
@@ -212,3 +216,60 @@ map.on('load', () => {
   spawn();
   requestAnimationFrame(loop);
 });
+
+map.on('error', e => lapor('Peta: ' + ((e.error && e.error.message) || 'ralat tidak diketahui')));
+
+// ===== Kereta trafik (memandu di sebelah kiri) =====
+let traffic = [];
+const bearingOf = (a, b) => Math.atan2((b[0]-a[0])*mx, (b[1]-a[1])*my) * 180 / Math.PI;
+
+// Kedudukan x berbanding kereta pemain: [jarak depan, jarak sisi]
+function relative(p) {
+  const h = heading*Math.PI/180, x = (p[0]-pos[0])*mx, y = (p[1]-pos[1])*my;
+  return [x*Math.sin(h) + y*Math.cos(h), x*Math.cos(h) - y*Math.sin(h)];
+}
+// Ada orang atau kereta di depan (dir 1) atau belakang (dir -1)?
+function blocked(dir) {
+  const near = (p, reach, side) => {
+    const [f, r] = relative(p);
+    return dir*f > 0 && dir*f < reach + Math.abs(v)*0.15 && Math.abs(r) < side;
+  };
+  return people.some(n => near(n.p, 3.2, 1.3)) || traffic.some(c => near(c.p, 5, 2));
+}
+function rect(p, deg, f1, f2, w, base, top, color) {
+  const at = (f, r) => move(move(p, deg, f), deg + 90, r);
+  return {type:'Feature', properties:{base, top, color},
+    geometry:{type:'Polygon', coordinates:[[at(f1,-w), at(f2,-w), at(f2,w), at(f1,w), at(f1,-w)]]}};
+}
+function drive(c, a, b, o) {
+  if (o === -1) [a, b] = [b, a];
+  c.a = a; c.b = b; c.o = o; c.dir = bearingOf(a, b); c.len = metres(a, b); c.at = 0;
+}
+function updateTraffic(dt, out) {
+  const roads2 = streets.filter(s => s.c !== 'path' && s.c !== 'service');
+  traffic = traffic.filter(c => metres(c.p, pos) < 170);
+  for (let tries = 0; traffic.length < 8 && tries < 8 && roads2.length; tries++) {
+    const s = roads2[Math.random()*roads2.length | 0], c = {speed: 6 + Math.random()*5,
+      color: ['#1e5aa8','#f4f4f4','#222831','#f2b705','#2e8b57','#8e8e93'][Math.random()*6 | 0]};
+    drive(c, s.a, s.b, s.o || (Math.random() < 0.5 ? 1 : -1));
+    if (!s.o && c.o === -1) c.o = 0;
+    c.p = c.a;
+    if (metres(c.p, pos) > 25 && !traffic.some(t => metres(t.p, c.p) < 12)) traffic.push(c);
+  }
+  for (const c of traffic) {
+    const ahead = q => { const x = metres(c.p, q); return x < 7 && Math.cos((bearingOf(c.p, q) - c.dir)*Math.PI/180) > 0.85; };
+    if (!(ahead(pos) || people.some(n => ahead(n.p)) || traffic.some(t => t !== c && t.p && ahead(t.p)))) c.at += c.speed*dt;
+    if (c.at > c.len) {                      // sambung ke jalan seterusnya
+      const next = [];
+      for (const s of roads2) {
+        if (s.o !== -1 && metres(s.a, c.b) < 2 && metres(s.b, c.a) > 2) next.push([s.a, s.b, 1, s.o]);
+        if (s.o !== 1 && metres(s.b, c.b) < 2 && metres(s.a, c.a) > 2) next.push([s.b, s.a, -1, s.o]);
+      }
+      if (!next.length) { c.p = [0, 0]; continue; }
+      const n = next[Math.random()*next.length | 0];
+      drive(c, n[0], n[1], 1); c.o = n[3];
+    }
+    c.p = move(move(c.a, c.dir, c.at), c.dir - 90, c.o ? 0 : 1.8);
+    out.push(rect(c.p, c.dir, -2.2, 2.2, 0.9, 0.3, 1.0, c.color), rect(c.p, c.dir, -1.3, 0.8, 0.8, 1.0, 1.6, '#17263a'));
+  }
+}

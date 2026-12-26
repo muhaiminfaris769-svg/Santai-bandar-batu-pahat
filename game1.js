@@ -58,7 +58,7 @@ function draw() {
 }
 
 function spawn() {
-  ready = false; v = 0; cacheAt = null; people = [];
+  ready = false; v = 0; cacheAt = null; people = []; traffic = [];
   setCockpit(false); setFree(false); cam.yaw = 0;
   $('msg').hidden = false;
   map.jumpTo({center: pos, padding: {top: 0}});
@@ -105,38 +105,57 @@ function ground(bg, a, b) {
   });
 }
 
+// ===== Bangunan: Overture Maps (lebih lengkap), jika gagal guna OSM =====
+let B = {source:'openmaptiles', 'source-layer':'building'};
+async function cariBangunan() {
+  try {
+    let rel = '2026-12-16.0';
+    try { rel = (await (await fetch('https://stac.overturemaps.org/catalog.json')).json()).latest || rel; } catch (e) {}
+    const url = `https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/${rel}/buildings.pmtiles`;
+    const protocol = new pmtiles.Protocol(), arkib = new pmtiles.PMTiles(url);
+    protocol.add(arkib); maplibregl.addProtocol('pmtiles', protocol.tile);
+    await Promise.race([arkib.getHeader(), new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 10000))]);
+    map.addSource('ovt', {type:'vector', url:'pmtiles://' + url, attribution:'© Overture Maps'});
+    B = {source:'ovt', 'source-layer':'building'};
+  } catch (e) { console.warn('Overture gagal, guna OSM', e); }
+}
+
 function addBuildings() {
   const img = {
-    w0: wall('#f1dfb5','#7a4a2a','#3d6f8e'),
-    w1: wall('#c9735a','#f4ead9','#2f4f66','balkoni'),
-    w2: wall('#dfe6e0','#5d7d74','#35677a','pejabat'),
-    w3: wall('#9fb6c4','#9fb6c4','#2d6c93','kaca'),
-    g0: ground('#e8d3a8','#c8342b','#fff4dc'),
-    g1: ground('#b9c4c9','#14716a','#e6f2ef')
+    w0: wall('#f1dfb5','#7a4a2a','#3d6f8e'), w1: wall('#c9735a','#f4ead9','#2f4f66','balkoni'),
+    w2: wall('#dfe6e0','#5d7d74','#35677a','pejabat'), w3: wall('#9fb6c4','#9fb6c4','#2d6c93','kaca'),
+    w4: wall('#8ec3d9','#ffffff','#2b5670'), w5: wall('#a9d08e','#f7f3e3','#3b5f6b'),
+    w6: wall('#f2a7a0','#ffffff','#44607a','balkoni'), w7: wall('#f7d154','#8a5a1f','#35607d'),
+    g0: ground('#e8d3a8','#c8342b','#fff4dc'), g1: ground('#b9c4c9','#14716a','#e6f2ef'),
+    g2: ground('#f3efe6','#1e5aa8','#f5c518')
   };
   for (const n in img) map.addImage(n, img[n], {pixelRatio: 2});
   ['building', 'building-3d'].forEach(id => map.getLayer(id) && map.removeLayer(id));
+  map.getStyle().layers.filter(l => l.type === 'background')
+    .forEach(l => map.setPaintProperty(l.id, 'background-color', '#cbd5b4'));
 
-  const h = ['coalesce', ['get','render_height'], 8];
-  const low = ['coalesce', ['get','render_min_height'], 0];
-  const odd = ['==', ['%', ['to-number', ['id'], 0], 2], 1];
-  const pick = (a, b) => ['case', odd, b, a];
+  // v = nombor 0-15 bagi setiap bangunan, untuk pelbagaikan warna
+  const v = ['case', ['has','id'],
+    ['max', 0, ['index-of', ['slice', ['to-string', ['get','id']], -1], '0123456789abcdef']],
+    ['%', ['to-number', ['id'], 0], 16]];
+  const pick = list => ['match', ['%', v, list.length], ...list.slice(1).flatMap((x, i) => [i+1, x]), list[0]];
+  const guess = ['case', ['has','num_floors'], ['*', ['to-number', ['get','num_floors']], 3.5],
+    ['match', v, [0,1,2,3], 7, [4,5,6,7,8], 8.5, [9,10,11], 10, [12,13], 12, 9]];
+  const h = ['max', 7, ['to-number', ['coalesce', ['get','height'], ['get','render_height'], guess]]];
+  const low = ['to-number', ['coalesce', ['get','min_height'], ['get','render_min_height'], 0]];
   const before = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
-  const add = (id, filter, paint) => map.addLayer({id, type:'fill-extrusion', source:'openmaptiles',
-    'source-layer':'building', minzoom:15, filter, paint}, before);
+  const add = (id, filter, paint) => map.addLayer({id, type:'fill-extrusion', ...B, minzoom:14, filter, paint}, before);
   const show = ['!=', ['get','hide_3d'], true];
 
   add('dinding', show, {
-    'fill-extrusion-pattern': ['step', h, pick('w0','w1'), 15, pick('w1','w2'), 45, pick('w2','w3')],
+    'fill-extrusion-pattern': ['step', h, pick(['w0','w4','w5','w6','w7','w1']), 15, pick(['w1','w2','w6']), 45, pick(['w2','w3'])],
     'fill-extrusion-base': ['case', ['>', low, 0], low, ['min', 4, h]],
     'fill-extrusion-height': h});
-  add('pintu', ['all', show, ['==', low, 0]], {
-    'fill-extrusion-pattern': ['step', h, 'g0', 15, 'g1'],
+  add('pintu', ['all', show, ['<=', low, 0]], {
+    'fill-extrusion-pattern': pick(['g0','g1','g2']),
     'fill-extrusion-height': ['min', 4, h]});
-  // Bumbung & birai: guna warna OSM jika ada
   add('bumbung', show, {
-    'fill-extrusion-color': ['to-color', ['get','colour'],
-      ['step', h, pick('#a8452f','#8b5a44'), 15, pick('#d8d2c4','#b9a58c'), 45, '#56707f']],
+    'fill-extrusion-color': pick(['#a8452f','#2f6f8f','#4f7a4a','#8b5a44','#7d8590','#c98b3c','#b33a3a']),
     'fill-extrusion-base': h,
     'fill-extrusion-height': ['+', h, 0.8]});
   map.setLight({anchor:'map', position:[1.5, 210, 35], intensity:0.35});

@@ -4,6 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Santai di Batu Pahat</title>
+<script>
+// Papar ralat pada skrin (versi 2)
+function lapor(t) {
+  let d = document.getElementById('diag');
+  if (!d) {
+    d = document.createElement('div'); d.id = 'diag';
+    d.style.cssText = 'position:fixed;z-index:9;left:8px;right:8px;top:30%;max-height:40%;overflow:auto;background:#b00020;color:#fff;font:14px sans-serif;padding:8px;border-radius:8px';
+    document.documentElement.appendChild(d);
+  }
+  if (d.childElementCount < 5) { const p = document.createElement('div'); p.textContent = t; d.appendChild(p); }
+}
+addEventListener('error', e => lapor(e.message || 'Gagal muat: ' + (e.target.src || e.target.href)), true);
+setTimeout(() => { const m = document.getElementById('msg'); if (m && !m.hidden) lapor('Peta belum dimuat selepas 20 saat. Semak internet.'); }, 20000);
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
@@ -30,7 +44,7 @@ button#L,button#R,button#G,button#B{width:84px;height:84px;border-radius:50%;bot
 button#G{right:calc(18px + env(safe-area-inset-right));height:120px;border-radius:24px}
 button#B{right:calc(116px + env(safe-area-inset-right))}
 @media (orientation:landscape){
-  .ui.cam{top:calc(10px + env(safe-area-inset-top))}
+  #free,#reset,#zin,#zout,#full{top:calc(10px + env(safe-area-inset-top))}
   #free{right:10px}#reset{right:66px}#zin{right:122px}#zout{right:178px}#full{right:234px}
   #go{right:auto;left:130px}
   #wheel{width:160px;height:160px;margin-left:-80px}
@@ -58,6 +72,7 @@ button#B{right:calc(116px + env(safe-area-inset-right))}
 <div id="msg" class="ui">Memuatkan peta…</div>
 <button id="L" class="ui">◀</button><button id="R" class="ui">▶</button>
 <button id="B" class="ui">▼</button><button id="G" class="ui">▲</button>
+<script src="https://cdn.jsdelivr.net/npm/pmtiles@4.3.2/dist/pmtiles.js"></script>
 <script src="game1.js"></script>
 <script src="game2.js"></script>
 </body>
