@@ -127,7 +127,7 @@ function addBuildings() {
     w4: wall('#8ec3d9','#ffffff','#2b5670'), w5: wall('#a9d08e','#f7f3e3','#3b5f6b'),
     w6: wall('#f2a7a0','#ffffff','#44607a','balkoni'), w7: wall('#f7d154','#8a5a1f','#35607d'),
     g0: ground('#e8d3a8','#c8342b','#fff4dc'), g1: ground('#b9c4c9','#14716a','#e6f2ef'),
-    g2: ground('#f3efe6','#1e5aa8','#f5c518')
+    g2: ground('#f3efe6','#1e5aa8','#ffffff')
   };
   for (const n in img) map.addImage(n, img[n], {pixelRatio: 2});
   ['building', 'building-3d'].forEach(id => map.getLayer(id) && map.removeLayer(id));
@@ -162,7 +162,9 @@ function addBuildings() {
 }
 
 // ===== Jalan raya, parking dan tanda =====
-const W = ['match', ['get','class'], 'motorway',14, 'trunk',13, 'primary',12, 'secondary',10, 'tertiary',8, 'minor',6.5, 4];
+const lebar = (a, b, c, d, e, f) => ['match', ['get','class'], 'motorway',a, 'trunk',b, 'primary',c, 'secondary',d, 'tertiary',e, 'minor',f, 3.5];
+const W = ['case', ['match', ['get','oneway'], [1,-1], true, false],
+  lebar(10.5, 7.5, 7.5, 7, 6, 5), lebar(14, 10, 10, 7.5, 7, 6)];   // sehala, dua hala
 const MAJOR = ['motorway','trunk','primary','secondary'];
 // meter sebenar -> piksel mengikut zoom
 const m = x => ['interpolate', ['exponential',2], ['zoom'], 14, ['*', x, 0.2093], 22, ['*', x, 53.6]];
@@ -183,36 +185,14 @@ function sign(name, bg, border, text, color, round) {
   });
 }
 
-// Jalan lama: kelabu cair, ada tampalan dan retak (x = sepanjang jalan)
-function asfaltLama() {
-  const W = 512, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), R = (a, b) => a + Math.random()*(b - a);
-  g.fillStyle = '#7b7d80'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 5000; i++) {                                  // batu kerikil
-    g.fillStyle = ['#66686b','#8d8f91','#9a9b9c','#5d5f62'][i % 4];
-    g.fillRect(R(0,W), R(0,H), 2, 2);
-  }
-  g.fillStyle = 'rgba(55,56,58,0.18)';                              // kesan tayar
-  for (const y of [22, 46, 82, 106]) g.fillRect(0, y - 6, W, 12);
-  for (const [x, y, w, h, col] of [[30,14,90,44,'#4a4c50'], [190,70,60,40,'#55575a'], [300,20,46,30,'#96989a'], [390,62,100,50,'#46484c']]) {
-    g.fillStyle = col; g.fillRect(x, y, w, h);                      // tampalan
-    g.strokeStyle = '#2c2d30'; g.lineWidth = 2; g.strokeRect(x, y, w, h);
-    for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(R(x,x+w), R(y,y+h), 2, 2); }
-  }
-  g.strokeStyle = '#333437'; g.lineCap = 'round';                   // retak
-  for (const [x, y, dx, dy] of [[130,10,4,9], [150,95,13,1], [260,8,6,10], [350,100,11,-4], [5,90,12,2]]) {
-    let px = x, py = y; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py);
-    for (let i = 0; i < 10; i++) {
-      px += dx + R(-5,5); py = Math.max(3, Math.min(H-3, py + dy + R(-6,6))); g.lineTo(px, py);
-      if (i % 4 === 2) { g.lineTo(px + R(-14,14), py + R(-14,14)); g.moveTo(px, py); }
-    }
-    g.stroke();
-  }
-  map.addImage('asfalt', g.getImageData(0, 0, W, H), {pixelRatio: 2});
-}
-
 function addRoads() {
-  asfaltLama();
+  icon('asfalt', 64, g => {
+    g.fillStyle = '#2b2d30'; g.fillRect(0,0,64,64);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = ['#1d1e20','#393b3f','#46474a'][i % 3];
+      g.fillRect(Math.random()*64, Math.random()*64, 1.5, 1.5);
+    }
+  });
   icon('anak', 48, g => {
     g.fillStyle = '#fff'; g.beginPath();
     [[4,20],[26,20],[26,10],[45,24],[26,38],[26,28],[4,28]].forEach(p => g.lineTo(p[0],p[1])); g.fill();
@@ -238,7 +218,7 @@ function addRoads() {
 
   // Kaki lima dan laluan pejalan kaki
   line('kakilima', 'openmaptiles', cls(['primary','secondary','tertiary','minor']),
-    {'line-color':'#c4beb3', 'line-width': m(['+', W, 5])});
+    {'line-color':'#c4beb3', 'line-width': m(['+', W, 3])});
   line('laluan', 'openmaptiles', cls(['path']), {'line-color':'#c9a98a', 'line-width': m(2)});
   // Kawasan parking terbuka (sempadan sebenar OSM)
   map.addLayer({id:'lot', type:'fill', source:'osm', filter: is('lot'),
@@ -250,7 +230,7 @@ function addRoads() {
 
   // Tepi kuning
   for (const s of [1,-1]) line('kuning'+s, 'openmaptiles', cls(MAJOR),
-    {'line-color':'#f5c518', 'line-width': m(0.18), 'line-offset': m(['*', s, ['-', ['/', W, 2], 0.45]])});
+    {'line-color':'#ffffff', 'line-width': m(0.18), 'line-offset': m(['*', s, ['-', ['/', W, 2], 0.45]])});
   // Dua garisan putih di jalan besar dua hala, putus-putus di jalan lain
   for (const s of [1,-1]) line('tengah'+s, 'openmaptiles', ['all', two, cls(MAJOR)],
     {'line-color':'#fff', 'line-width': m(0.13), 'line-offset': m(s * 0.15)});

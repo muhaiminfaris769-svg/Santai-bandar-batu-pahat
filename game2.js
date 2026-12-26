@@ -286,7 +286,7 @@ function addLanes(add, g, t) {
   add('LineString', g, {t:'lanes', w});
   for (let i = 1; i < n; i++)
     add('LineString', g, {t: i === mid ? 'solid' : 'dash', off: i*3.5 - w/2, color:'#fff'});
-  for (const s of [-1,1]) add('LineString', g, {t:'solid', off: s*(w/2 - 0.3), color:'#f5c518'});
+  for (const s of [-1,1]) add('LineString', g, {t:'solid', off: s*(w/2 - 0.3), color:'#ffffff'});
 }
 
 let lights = [], lightTime = 0;
