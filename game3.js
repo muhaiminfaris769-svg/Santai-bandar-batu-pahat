@@ -311,7 +311,7 @@ function dataran(c, d, D, W) {
   R(titik(0, 0.8), -0.3, 0.3, 1.3, 20, 21.3, '#d83a30');
   R(titik(16, 0), -0.15, 0.15, 2.2, 1, 3, '#1d3557');                  // plak
   R(titik(16, 0), -0.1, 0.1, 0.2, 0.1, 1, '#666666');
-  for (const [f, r, col] of [[19,-4.5,'#2457b3'], [19,4.5,'#c8262c'], [23,-4.5,'#2457b3'], [23,4.5,'#c8262c']]) {
+  for (const [f, r, col] of [[D-10,-4.5,'#2457b3'], [D-10,4.5,'#c8262c'], [D-6,-4.5,'#2457b3'], [D-6,4.5,'#c8262c']]) {
     R(titik(f, r), -1.6, 1.6, 3.2, 0.1, 0.5, col);
     R(titik(f, r), -1.2, 1.2, 2.8, 0.5, 1.3, '#4f7d32');
   }
@@ -323,24 +323,58 @@ function dataran(c, d, D, W) {
   return out;
 }
 
-function buildDataran() {
-  if (!ready || made.includes('dataran') || metres(pos, DATARAN) > 400) return;
-  refreshCache();
-  // cari jalan terdekat supaya dataran menghadapnya tanpa menutup jalan
-  let best = 1e9, q = null;
-  for (const s of streets) {
-    if (s.c === 'path' || s.c === 'service') continue;
-    for (let t = 0; t <= 1; t += 0.05) {
-      const p = [s.a[0] + (s.b[0]-s.a[0])*t, s.a[1] + (s.b[1]-s.a[1])*t], d = metres(p, DATARAN);
-      if (d < best) { best = d; q = p; }
-    }
+// Cari tapak selari tepi jalan yang tidak menindih jalan atau bangunan
+function pilihTapak(jalan, bangunan, taman) {
+  let best = null;
+  const titikJalan = [];
+  for (const s of jalan) {
+    const n = Math.ceil(metres(s.a, s.b)/3), arah = bearingOf(s.a, s.b);
+    for (let i = 0; i <= n; i++) titikJalan.push({p: move(s.a, arah, metres(s.a, s.b)*i/(n || 1)), h: s.h});
   }
-  const depan = q ? bearingOf(DATARAN, q) : 0;
-  const c = q && best < 40 ? move(DATARAN, depan + 180, 40 - best) : DATARAN;
-  const D = q ? Math.max(28, Math.min(38, metres(c, q) - 8)) : 32;
-  extrude('mercu-dataran', dataran(c, depan, D, 34));
-  tugu = c;
-  label({id:'dataran', at:c, nama:'DATARAN PENGGARAM'});
+  for (const saiz of [32, 28, 25]) {
+    for (const s of jalan) {
+      const arah = bearingOf(s.a, s.b), len = metres(s.a, s.b);
+      const u = metres(s.a, DATARAN) * Math.cos((bearingOf(s.a, DATARAN) - arah)*Math.PI/180);
+      for (const sisi of [-90, 90]) for (let g = -60; g <= 60; g += 4) {
+        if (u + g < -10 || u + g > len + 10) continue;
+        const c = move(move(s.a, arah, u + g), arah + sisi, s.h + 0.5 + saiz);
+        let skor = metres(c, DATARAN);
+        if (taman.some(r => inside(c, r))) skor -= 50;
+        if (skor > 130 || (best && skor >= best.skor)) continue;
+        const depan = arah - sisi, a = depan*Math.PI/180;
+        const dalam = (p, x) => {
+          const e = (p[0]-c[0])*mx, n = (p[1]-c[1])*my;
+          return Math.abs(e*Math.sin(a) + n*Math.cos(a)) < saiz + x && Math.abs(e*Math.cos(a) - n*Math.sin(a)) < saiz + x;
+        };
+        if (titikJalan.some(j => dalam(j.p, j.h - 0.5)) || bangunan.some(r => r.some(p => dalam(p, 0)))) continue;
+        best = {c, depan, saiz, skor};
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+function buildDataran() {
+  if (!ready || made.includes('dataran') || metres(pos, DATARAN) > 250) return;
+  const ambil = l => map.querySourceFeatures(l === 'building' ? B.source : 'openmaptiles', {sourceLayer: l});
+  const cincin = f => f.geometry.type === 'Polygon' ? [f.geometry.coordinates[0]]
+    : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates.map(p => p[0]) : [];
+  const separuh = {motorway:10, trunk:10, primary:9, secondary:8, tertiary:7, minor:6, service:2.5}, jalan = [];
+  for (const f of ambil('transportation')) {
+    const h = separuh[f.properties.class], g = f.geometry;
+    if (!h || f.properties.brunnel === 'tunnel') continue;
+    for (const l of g.type === 'LineString' ? [g.coordinates] : g.coordinates)
+      for (let i = 1; i < l.length; i++)
+        if (metres(l[i], DATARAN) < 200 || metres(l[i-1], DATARAN) < 200) jalan.push({a:l[i-1], b:l[i], h});
+  }
+  if (!jalan.length) return;
+  const t = pilihTapak(jalan, ambil('building').flatMap(cincin).filter(r => metres(r[0], DATARAN) < 200),
+    [...ambil('park'), ...ambil('landcover')].flatMap(cincin));
+  if (!t) return;
+  extrude('mercu-dataran', dataran(t.c, t.depan, t.saiz, t.saiz));
+  tugu = t.c;
+  label({id:'dataran', at:t.c, nama:'DATARAN PENGGARAM'});
   made.push('dataran');
 }
 setInterval(buildDataran, 1500);

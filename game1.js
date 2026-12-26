@@ -183,14 +183,36 @@ function sign(name, bg, border, text, color, round) {
   });
 }
 
-function addRoads() {
-  icon('asfalt', 64, g => {
-    g.fillStyle = '#2b2d30'; g.fillRect(0,0,64,64);
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = ['#1d1e20','#393b3f','#46474a'][i % 3];
-      g.fillRect(Math.random()*64, Math.random()*64, 1.5, 1.5);
+// Jalan lama: kelabu cair, ada tampalan dan retak (x = sepanjang jalan)
+function asfaltLama() {
+  const W = 512, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), R = (a, b) => a + Math.random()*(b - a);
+  g.fillStyle = '#7b7d80'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 5000; i++) {                                  // batu kerikil
+    g.fillStyle = ['#66686b','#8d8f91','#9a9b9c','#5d5f62'][i % 4];
+    g.fillRect(R(0,W), R(0,H), 2, 2);
+  }
+  g.fillStyle = 'rgba(55,56,58,0.18)';                              // kesan tayar
+  for (const y of [22, 46, 82, 106]) g.fillRect(0, y - 6, W, 12);
+  for (const [x, y, w, h, col] of [[30,14,90,44,'#4a4c50'], [190,70,60,40,'#55575a'], [300,20,46,30,'#96989a'], [390,62,100,50,'#46484c']]) {
+    g.fillStyle = col; g.fillRect(x, y, w, h);                      // tampalan
+    g.strokeStyle = '#2c2d30'; g.lineWidth = 2; g.strokeRect(x, y, w, h);
+    for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(R(x,x+w), R(y,y+h), 2, 2); }
+  }
+  g.strokeStyle = '#333437'; g.lineCap = 'round';                   // retak
+  for (const [x, y, dx, dy] of [[130,10,4,9], [150,95,13,1], [260,8,6,10], [350,100,11,-4], [5,90,12,2]]) {
+    let px = x, py = y; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py);
+    for (let i = 0; i < 10; i++) {
+      px += dx + R(-5,5); py = Math.max(3, Math.min(H-3, py + dy + R(-6,6))); g.lineTo(px, py);
+      if (i % 4 === 2) { g.lineTo(px + R(-14,14), py + R(-14,14)); g.moveTo(px, py); }
     }
-  });
+    g.stroke();
+  }
+  map.addImage('asfalt', g.getImageData(0, 0, W, H), {pixelRatio: 2});
+}
+
+function addRoads() {
+  asfaltLama();
   icon('anak', 48, g => {
     g.fillStyle = '#fff'; g.beginPath();
     [[4,20],[26,20],[26,10],[45,24],[26,38],[26,28],[4,28]].forEach(p => g.lineTo(p[0],p[1])); g.fill();
