@@ -36,7 +36,7 @@ function shapes(e) {
   if (e.t === 'b') return [rect(p, d, -5, 5, 5, 0, +e.h, e.c), rect(p, d, -5.3, 5.3, 5.3, +e.h, +e.h + 0.7, '#8b3f2f'),
     ...[...Array(Math.floor(e.h/3.5))].map((_, i) => rect(p, d, -4, 4, 5.1, i*3.5+1.2, i*3.5+2.8, '#2f4858'))];
   if (e.t === 'tree') return [shape(p, 0.3, 6, 0, 2.5, '#6d4c33'), shape(p, 2, 8, 2.5, 5.5, '#2e7d32')];
-  if (e.t === 'lamp') return [shape(p, 0.2, 4, 0, 3.8, '#4b5563'), shape(p, 0.5, 4, 3.8, 5.3, '#111827'),
+  if (e.t === 'lamp' && ADA_LAMPU) return [shape(p, 0.2, 4, 0, 3.8, '#4b5563'), shape(p, 0.5, 4, 3.8, 5.3, '#111827'),
     shape(p, 0.6, 4, 4.2, 4.9, lightColor(d))];
   if (e.t === 'npc') return [shape(p, 0.22, 4, 0, 0.85, '#263238'), shape(p, 0.35, 4, 0.85, 1.5, '#1e88e5'), shape(p, 0.2, 8, 1.5, 1.8, '#c68642')];
   if (e.t === 'car') return [rect(p, d, -2.2, 2.2, 0.9, 0.3, 1, e.c), rect(p, d, -1.3, 0.8, 0.8, 1, 1.6, '#17263a')];
@@ -124,9 +124,9 @@ setInterval(tick, 300);
 
 // ===== Peta mini (ketik untuk besarkan) =====
 document.head.insertAdjacentHTML('beforeend', `<style>
-#mini{position:fixed;z-index:2;left:10px;top:52px;width:150px;height:110px;border:2px solid #fff;border-radius:12px;overflow:hidden}
-#mini.besar{width:min(440px,70vw);height:min(280px,70vh);z-index:4}
-#edit{top:172px !important}
+#mini{position:fixed;z-index:2;left:10px;top:52px;width:130px;height:130px;border:3px solid #fff;border-radius:50%;overflow:hidden;transform:translateZ(0)}
+#mini.besar{width:min(300px,75vh);height:min(300px,75vh);z-index:4}
+#edit{top:194px !important}
 </style>`);
 document.body.insertAdjacentHTML('beforeend', '<div id="mini"></div>');
 const mini = new maplibregl.Map({container:'mini', style:'https://tiles.openfreemap.org/styles/liberty',

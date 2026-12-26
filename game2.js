@@ -290,6 +290,7 @@ function addLanes(add, g, t) {
 }
 
 let lights = [], lightTime = 0;
+const ADA_LAMPU = false;   // tukar kepada true untuk pasang semula lampu isyarat
 // Kitaran 24 saat: utara-selatan dan timur-barat bergilir
 function lightColor(deg) {
   let t = (Date.now()/1000) % 24;
@@ -297,12 +298,13 @@ function lightColor(deg) {
   return t < 10 ? '#22c55e' : t < 12 ? '#facc15' : '#ef4444';
 }
 function redAhead(c) {
-  return lightColor(c.dir) !== '#22c55e' && lights.some(p => {
+  return ADA_LAMPU && lightColor(c.dir) !== '#22c55e' && lights.some(p => {
     const d = metres(c.p, p);
     return d > 6 && d < 14 && Math.cos((bearingOf(c.p, p) - c.dir)*Math.PI/180) > 0.8;
   });
 }
 function drawLights() {
+  if (!ADA_LAMPU) return;
   if (Date.now() - lightTime < 500) return;
   lightTime = Date.now();
   if (!map.getSource('lampu')) extrude('lampu', []);

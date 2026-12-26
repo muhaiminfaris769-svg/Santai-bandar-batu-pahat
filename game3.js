@@ -50,9 +50,21 @@ function along(ring, gap, fn) {
   }
 }
 
+// Kecutkan tapak d meter ke dalam supaya tidak makan jalan
+function inset(ring, d) {
+  const c = middle(ring), r = ring.slice(0, -1).map(p => [(p[0]-c[0])*mx, (p[1]-c[1])*my]), N = r.length;
+  const luas = r.reduce((s,p,i) => s + p[0]*r[(i+1)%N][1] - r[(i+1)%N][0]*p[1], 0), sg = luas > 0 ? 1 : -1;
+  const normal = (a, b) => { const x = b[0]-a[0], y = b[1]-a[1], l = Math.hypot(x,y) || 1; return [-y/l*sg, x/l*sg]; };
+  const out = r.map((p, i) => {
+    const a = normal(r[(i+N-1)%N], p), b = normal(p, r[(i+1)%N]), k = 1 + a[0]*b[0] + a[1]*b[1];
+    const n = k < 0.3 ? a : [(a[0]+b[0])/k, (a[1]+b[1])/k];
+    return [c[0] + (p[0] + n[0]*d)/mx, c[1] + (p[1] + n[1]*d)/my];
+  });
+  return [...out, out[0]];
+}
 function oldStreet(ring) {
   const out = [slab(ring, 0, 4, '#2f3a44'), slab(ring, 4, 12.5, '#f7f6f2')];
-  for (const h of [4, 8, 12]) out.push(slab(grow(ring, 0.9), h, h+0.5, '#ffffff'));
+  for (const h of [4, 8, 12]) out.push(slab(grow(ring, 0.3), h, h+0.5, '#ffffff'));
   along(ring, 4.5, (p, dir) => {
     out.push(rect(p, dir, -0.35, 0.35, 0.7, 0, 13.6, '#ffffff'));
     const m = move(p, dir, 2.25);
@@ -62,7 +74,16 @@ function oldStreet(ring) {
   along(ring, 9, p => out.push(shape(p, 0.9, 8, 13.6, 15, '#3f7d3a')));   // pokok atas bumbung
   return out;
 }
-function menara(ring, at, dir) {
+const MENARA_ARAH = 225;   // bucu menara: 45 timur laut, 135 tenggara, 225 barat daya, 315 barat laut
+function menara(ring) {
+  const r = ring.slice(0, -1), N = r.length, c = middle(r), a = MENARA_ARAH*Math.PI/180;
+  const skor = p => (p[0]-c[0])*mx*Math.sin(a) + (p[1]-c[1])*my*Math.cos(a);
+  const i = r.reduce((best, p, j) => skor(p) > skor(r[best]) ? j : best, 0), bucu = r[i];
+  // jiran sekurang-kurangnya 15 m, pilih dinding yang lebih panjang
+  const jiran = step => { let j = i; for (let k = 0; k < N; k++) { j = (j+step+N)%N; if (metres(r[j], bucu) > 15) break; } return r[j]; };
+  const p1 = jiran(1), p2 = jiran(-1), dir = bearingOf(bucu, metres(bucu,p1) > metres(bucu,p2) ? p1 : p2);
+  const tegak = Math.cos((bearingOf(bucu, c) - dir - 90)*Math.PI/180) > 0 ? dir + 90 : dir - 90;
+  const at = move(move(move(bucu, dir, 10.5), tegak, 10.5), dir, 8);
   const out = [slab(ring, 0, 15, '#ece9e4')];
   for (const h of [5, 10]) out.push(slab(grow(ring, 0.3), h, h+0.7, '#4db6ac'));
   along(ring, 5, (p, d) => out.push(rect(p, d, -1.4, 1.4, 0.15, 6.5, 9, '#3b4650')));
@@ -174,7 +195,7 @@ function buildMercu() {
       ring = [a(l,-w), a(-l,-w), a(-l,w), a(l,w), a(l,-w)];
     }
     const at = ring ? middle(ring) : m.at;
-    extrude('mercu-' + m.id, m.id === 'old' ? oldStreet(ring) : m.id === 'mpbp' ? menara(ring, at, dir)
+    extrude('mercu-' + m.id, m.id === 'old' ? oldStreet(inset(ring, 2)) : m.id === 'mpbp' ? menara(ring)
       : (tapak ? tapak.semua : [ring]).flatMap(mall));
     if (tapak) { dindingMall = ring; m.at = middle(ring); }
     label(m);
@@ -199,10 +220,16 @@ function kedaiGoals(ring) {
   const c = middle(ring), a = dir*Math.PI/180;
   const u = ring.map(p => (p[0]-c[0])*mx*Math.sin(a) + (p[1]-c[1])*my*Math.cos(a));
   const v = ring.map(p => (p[0]-c[0])*mx*Math.cos(a) - (p[1]-c[1])*my*Math.sin(a));
-  const u1 = Math.min(...u), u2 = Math.max(...u), len = (u2-u1)*0.4, w = (Math.max(...v)-Math.min(...v))*0.3;
+  const u1 = Math.min(...u), u2 = Math.max(...u);
+  let len = (u2-u1)*0.22, w = (Math.max(...v)-Math.min(...v))*0.25;
   const toRoad = p => Math.min(1e9, ...streets.filter(s => s.c === 'primary' || s.c === 'trunk').map(s => segDist(p, s)));
   const depan = toRoad(move(c, dir, u1)) < toRoad(move(c, dir, u2)) ? u1 + 3 + len/2 : u2 - 3 - len/2;
-  const mid = move(move(c, dir, depan), dir + 90, (Math.max(...v) + Math.min(...v))/2);
+  let mid = move(move(c, dir, depan), dir + 90, (Math.max(...v) + Math.min(...v))/2);
+  for (let k = 0; k < 8; k++) {
+    const muat = [[-1,-1],[-1,1],[1,-1],[1,1]].every(([i,j]) => inside(move(move(mid, dir, i*(len/2+2)), dir+90, j*(w+1.5)), ring));
+    if (muat) break;
+    len *= 0.9; w *= 0.9; mid = [mid[0] + (c[0]-mid[0])*0.2, mid[1] + (c[1]-mid[1])*0.2];
+  }
   out.push(rect(mid, dir, -len/2, len/2, w, 13.6, 17.5, '#2b2f33'),
     rect(mid, dir, -len/2 - 0.8, len/2 + 0.8, w + 0.8, 17.5, 18.1, '#4b5058'));
   for (let f = -len/2 + 3; f < len/2 - 1; f += 4)
@@ -229,7 +256,7 @@ function buildKuning() {
   if (!best) return;
   refreshCache();
   hideGeneric(best.key);
-  const {out, mid} = kedaiGoals(best.ring);
+  const {out, mid} = kedaiGoals(inset(best.ring, 2));
   extrude('mercu-goals', out);
   label({id:'goals', at:mid, nama:'+GOALS', warna:'#1f2933'});
   made.push('goals');
