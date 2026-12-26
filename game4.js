@@ -121,3 +121,35 @@ async function tick() {
   }
 }
 setInterval(tick, 300);
+
+// ===== Peta mini (ketik untuk besarkan) =====
+document.head.insertAdjacentHTML('beforeend', `<style>
+#mini{position:fixed;z-index:2;left:10px;top:52px;width:150px;height:110px;border:2px solid #fff;border-radius:12px;overflow:hidden}
+#mini.besar{width:min(440px,70vw);height:min(280px,70vh);z-index:4}
+#edit{top:172px !important}
+</style>`);
+document.body.insertAdjacentHTML('beforeend', '<div id="mini"></div>');
+const mini = new maplibregl.Map({container:'mini', style:'https://tiles.openfreemap.org/styles/liberty',
+  center: pos, zoom: 15.5, interactive: false, attributionControl: false, pixelRatio: 1});
+const anak = document.createElement('div');
+anak.style.cssText = 'width:0;height:0;border:7px solid transparent;border-bottom:18px solid #e0282e;border-top:0';
+const saya = new maplibregl.Marker({element: anak, rotationAlignment:'map'}).setLngLat(pos).addTo(mini);
+$('mini').onclick = () => { $('mini').classList.toggle('besar'); mini.resize(); };
+mini.on('load', () => {
+  mini.getLayer('building-3d') && mini.removeLayer('building-3d');
+  mini.addSource('nama', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  mini.addLayer({id:'nama', type:'symbol', source:'nama',
+    layout:{'text-field':['get','n'], 'text-font':['Noto Sans Bold'], 'text-size':12, 'text-allow-overlap':true},
+    paint:{'text-color':'#b0004a', 'text-halo-color':'#fff', 'text-halo-width':2}});
+  let bil = -1;
+  setInterval(() => {
+    const c = free ? map.getCenter().toArray() : pos;
+    mini.jumpTo({center: c}); saya.setLngLat(pos).setRotation(heading);
+    const semua = [...MERCU, ...NAMA.filter(n => !MERCU.some(m => m.id === n.id))];
+    if (semua.length !== bil) {
+      bil = semua.length;
+      mini.getSource('nama').setData({type:'FeatureCollection', features: semua.map(n =>
+        ({type:'Feature', properties:{n:n.nama}, geometry:{type:'Point', coordinates:n.at}}))});
+    }
+  }, 250);
+});

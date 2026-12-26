@@ -141,18 +141,8 @@ function tapakBesar(spot) {
   return {...dekat, semua: semuaTapak.filter(t => t.key === dekat.key).map(t => t.ring)};
 }
 
-function label(m) {
-  const c = document.createElement('canvas'); c.width = 320; c.height = 56;
-  const g = c.getContext('2d');
-  g.fillStyle = m.warna; g.fillRect(0,0,320,56);
-  g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(2,2,316,52);
-  g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(m.nama, 160, 29);
-  map.addImage('nama-' + m.id, g.getImageData(0,0,320,56), {pixelRatio: 2});
-  map.addSource('nama-' + m.id, {type:'geojson', data:{type:'Feature', properties:{}, geometry:{type:'Point', coordinates:m.at}}});
-  map.addLayer({id:'nama-' + m.id, type:'symbol', source:'nama-' + m.id, minzoom:14,
-    layout:{'icon-image':'nama-' + m.id, 'icon-offset':[0,-70], 'icon-allow-overlap':true}});
-}
+const NAMA = [];
+function label(m) { if (!NAMA.some(n => n.nama === m.nama)) NAMA.push(m); }   // dipapar pada peta mini sahaja
 
 function buildMercu() {
   if (!ready) return;
@@ -193,3 +183,55 @@ function buildMercu() {
   }
 }
 setInterval(buildMercu, 1000);
+
+// ===== Bangunan sebelah Old Street (ada FamilyMart dan +GOALS) =====
+function kedaiGoals(ring) {
+  const out = oldStreet(ring);
+  along(ring, 1.5, (p, d) => out.push(rect(p, d, -0.12, 0.12, 0.12, 12.5, 14.2, '#ffffff')));             // pagar bumbung
+  along(ring, 3, (p, d) => out.push(rect(p, d, -1.5, 1.5, 0.2, 14.2, 14.5, '#ffffff')));
+
+  // Tingkat tambahan di bahagian depan (hujung yang dekat jalan besar)
+  let dir = 0, longest = 0;
+  for (let i = 1; i < ring.length; i++) {
+    const d = metres(ring[i-1], ring[i]);
+    if (d > longest) { longest = d; dir = bearingOf(ring[i-1], ring[i]); }
+  }
+  const c = middle(ring), a = dir*Math.PI/180;
+  const u = ring.map(p => (p[0]-c[0])*mx*Math.sin(a) + (p[1]-c[1])*my*Math.cos(a));
+  const v = ring.map(p => (p[0]-c[0])*mx*Math.cos(a) - (p[1]-c[1])*my*Math.sin(a));
+  const u1 = Math.min(...u), u2 = Math.max(...u), len = (u2-u1)*0.4, w = (Math.max(...v)-Math.min(...v))*0.3;
+  const toRoad = p => Math.min(1e9, ...streets.filter(s => s.c === 'primary' || s.c === 'trunk').map(s => segDist(p, s)));
+  const depan = toRoad(move(c, dir, u1)) < toRoad(move(c, dir, u2)) ? u1 + 3 + len/2 : u2 - 3 - len/2;
+  const mid = move(move(c, dir, depan), dir + 90, (Math.max(...v) + Math.min(...v))/2);
+  out.push(rect(mid, dir, -len/2, len/2, w, 13.6, 17.5, '#2b2f33'),
+    rect(mid, dir, -len/2 - 0.8, len/2 + 0.8, w + 0.8, 17.5, 18.1, '#4b5058'));
+  for (let f = -len/2 + 3; f < len/2 - 1; f += 4)
+    out.push(rect(move(mid, dir, f), dir, -1.3, 1.3, w + 0.15, 14.6, 16.6, '#8fb8c9'));
+  return {out, mid};
+}
+
+function buildKuning() {
+  const old = MERCU[0];
+  if (!ready || made.includes('goals') || !made.includes('old') || metres(pos, old.at) > 400) return;
+  const poi = map.querySourceFeatures('openmaptiles', {sourceLayer:'poi'})
+    .find(f => /family\s*mart/i.test(f.properties.name || '') && metres(f.geometry.coordinates, old.at) < 180);
+  if (!poi) return;
+  const spot = poi.geometry.coordinates;
+  let best = null, score = 40;
+  for (const f of map.querySourceFeatures(B.source, {sourceLayer:'building'})) {
+    const g = f.geometry, key = String(f.properties.id ?? f.id);
+    if (hidden.includes(key)) continue;
+    for (const poly of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) {
+      const ring = poly[0], d = inside(spot, ring) ? 0 : metres(middle(ring), spot);
+      if (d < score) { score = d; best = {ring, key}; }
+    }
+  }
+  if (!best) return;
+  refreshCache();
+  hideGeneric(best.key);
+  const {out, mid} = kedaiGoals(best.ring);
+  extrude('mercu-goals', out);
+  label({id:'goals', at:mid, nama:'+GOALS', warna:'#1f2933'});
+  made.push('goals');
+}
+setInterval(buildKuning, 1500);

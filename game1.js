@@ -254,6 +254,9 @@ function addRoads() {
     layout:{'symbol-placement':'line', 'symbol-spacing':180, 'icon-image':'anak',
       'icon-rotate':['match', ['get','oneway'], -1, 180, 0],
       'icon-rotation-alignment':'map', 'icon-pitch-alignment':'map'}});
+  // Sorok nama kedai dan bangunan pada paparan utama
+  map.getStyle().layers.filter(l => l['source-layer'] === 'poi')
+    .forEach(l => map.setLayoutProperty(l.id, 'visibility', 'none'));
   map.addLayer({id:'tanda', type:'symbol', source:'osm', filter: is('sign'), minzoom:16,
     layout:{'icon-image':['get','icon'], 'icon-anchor':'bottom'}});
 }
@@ -311,11 +314,6 @@ function convert(elements) {
     if (t.footway === 'crossing') add('LineString', g, {t:'zebra'});
     if (!t.highway) continue;
     if (+t.lanes >= 2) addLanes(add, g, t);
-    const speed = parseInt(t.maxspeed, 10);
-    if (speed) {
-      if (!map.hasImage('had'+speed)) sign('had'+speed, '#fff', '#d21f26', String(speed), '#111', true);
-      mark(mid, 'had'+speed);
-    }
     for (const [side, dir] of [['left',-1], ['right',1]]) {
       const v = [side, 'both'].map(k => t['parking:'+k] || t['parking:lane:'+k]).find(Boolean);
       if (/lane|street_side|on_kerb|parallel|diagonal|perpendicular/.test(v || ''))
