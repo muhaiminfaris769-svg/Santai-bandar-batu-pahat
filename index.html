@@ -16,7 +16,7 @@ function lapor(t) {
   if (d.childElementCount < 5) { const p = document.createElement('div'); p.textContent = t; d.appendChild(p); }
 }
 addEventListener('error', e => lapor(e.message || 'Gagal muat: ' + (e.target.src || e.target.href)), true);
-setTimeout(() => { const m = document.getElementById('msg'); if (m && !m.hidden) lapor('Peta belum dimuat selepas 60 saat. Semak internet.'); }, 60000);
+setTimeout(() => { const m = document.getElementById('msg'); if (m && typeof ready !== 'undefined' && !ready) lapor('Peta belum dimuat selepas 60 saat. Semak internet.'); }, 60000);
 </script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -90,14 +90,15 @@ button#G{height:84px;border-radius:18px}
 <button id="L" class="ui">◀</button><button id="R" class="ui">▶</button>
 <button id="B" class="ui">▼</button><button id="G" class="ui">▲</button>
 <script src="https://cdn.jsdelivr.net/npm/pmtiles@4.3.2/dist/pmtiles.js"></script>
-<script src="game1.js?v=21"></script>
-<script src="game2.js?v=21"></script>
-<script src="game3.js?v=21"></script>
-<script src="game4.js?v=21"></script>
-<script src="game5.js?v=21"></script>
-<script src="game6.js?v=21"></script>
+<script src="game1.js?v=22"></script>
+<script src="game2.js?v=22"></script>
+<script src="game3.js?v=22"></script>
+<script src="game4.js?v=22"></script>
+<script src="game5.js?v=22"></script>
+<script src="game6.js?v=22"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="game7.js?v=21"></script>
+<script src="game7.js?v=22"></script>
+<script src="game8.js?v=22"></script>
 </body>
 </html>
