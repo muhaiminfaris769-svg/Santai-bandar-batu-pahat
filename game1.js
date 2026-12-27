@@ -213,6 +213,8 @@ function addRoads() {
   const line = (id, source, filter, paint) => {
     const l = {id, type:'line', source, filter, paint, minzoom:14};
     if (source === 'openmaptiles') l['source-layer'] = 'transportation';
+    // hujung bulat supaya jalan bercantum dengan jalan seterusnya
+    if (['kakilima','laluan','asfalt','jalur'].includes(id)) l.layout = {'line-cap':'round', 'line-join':'round'};
     map.addLayer(l, 'dinding');
   };
   const road = cls(['motorway','trunk','primary','secondary','tertiary','minor','service']);
